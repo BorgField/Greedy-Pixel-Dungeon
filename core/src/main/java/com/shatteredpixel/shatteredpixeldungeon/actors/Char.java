@@ -824,8 +824,10 @@ public abstract class Char extends Actor {
 	}
 
 	public synchronized boolean add( Buff buff ) {
-
-		if (buff(PotionOfCleansing.Cleanse.class) != null) { //cleansing buff
+	
+		// 检查是否有净化或破魔效果，阻止负面 Buff 添加
+		if (buff(PotionOfCleansing.Cleanse.class) != null 
+				|| buff(PotionOfDispelling.DispellingMini.class) != null) {
 			if (buff.type == Buff.buffType.NEGATIVE
 					&& !(buff instanceof AllyBuff)
 					&& !(buff instanceof LostInventory)){

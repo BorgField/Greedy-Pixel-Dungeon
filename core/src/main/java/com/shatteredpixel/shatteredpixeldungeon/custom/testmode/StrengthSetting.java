@@ -11,6 +11,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 
 public class StrengthSetting extends TestItem {
@@ -74,10 +75,50 @@ public class StrengthSetting extends TestItem {
                 @Override
                 public void onClick() {
                     super.onClick();
-                    Dungeon.hero.STR = str.getSelectedValue();
-                    Dungeon.hero.lvl = level.getSelectedValue();
-                    Dungeon.hero.updateHT(true);
-                    GLog.i("设置完成！");
+                    
+                    try {
+                        int oldLvl = Dungeon.hero.lvl;
+                        int newLvl = level.getSelectedValue();
+                        int newStr = str.getSelectedValue();
+                        
+                        // 使用反射获取私有字段
+                        Field attackSkillField = Hero.class.getDeclaredField("attackSkill");
+                        Field defenseSkillField = Hero.class.getDeclaredField("defenseSkill");
+                        attackSkillField.setAccessible(true);
+                        defenseSkillField.setAccessible(true);
+                        
+                        int oldAttackSkill = attackSkillField.getInt(Dungeon.hero);
+                        int oldDefenseSkill = defenseSkillField.getInt(Dungeon.hero);
+                        
+                        // 设置力量和等级
+                        Dungeon.hero.STR = newStr;
+                        Dungeon.hero.lvl = newLvl;
+                        
+                        // 根据等级差值调整 attackSkill 和 defenseSkill
+                        int lvlDiff = newLvl - oldLvl;
+                        if (lvlDiff != 0) {
+                            // 确保属性不会变成负数
+                            int newAttackSkill = Math.max(1, oldAttackSkill + lvlDiff);
+                            int newDefenseSkill = Math.max(1, oldDefenseSkill + lvlDiff);
+                            
+                            attackSkillField.setInt(Dungeon.hero, newAttackSkill);
+                            defenseSkillField.setInt(Dungeon.hero, newDefenseSkill);
+                        }
+                        
+                        // 更新最大生命值（会自动调整当前HP）
+                        Dungeon.hero.updateHT(true);
+                        
+                        int finalAttackSkill = attackSkillField.getInt(Dungeon.hero);
+                        int finalDefenseSkill = defenseSkillField.getInt(Dungeon.hero);
+                        
+                        GLog.i("设置完成！等级: " + newLvl + ", 力量: " + newStr + 
+                               ", 命中: " + finalAttackSkill +
+                               ", 闪避: " + finalDefenseSkill);
+                    } catch (NoSuchFieldException | IllegalAccessException e) {
+                        GLog.w("设置失败：" + e.getMessage());
+                        e.printStackTrace();
+                    }
+                    
                     hide();
                 }
             };

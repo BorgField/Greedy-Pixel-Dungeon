@@ -45,6 +45,8 @@ public class PotionOfDispelling extends MiniPotion {
         {
             type = buffType.POSITIVE;
             announced = true;
+            // 添加 AntiMagic.RESISTS 中的 debuff 到免疫列表
+            immunities.addAll(AntiMagic.RESISTS);
         }
 
         public static final float DURATION = 20f;
@@ -103,40 +105,76 @@ public class PotionOfDispelling extends MiniPotion {
         }
 
         @Override
+        public boolean attachTo(Char target) {
+            if (super.attachTo(target)) {
+                // 清除已有的负面 Buff（可选，根据需求决定是否启用）
+                // for (Buff b : target.buffs()) {
+                //     if (b.type == Buff.buffType.NEGATIVE && !(b instanceof AllyBuff)) {
+                //         b.detach();
+                //     }
+                // }
+                return true;
+            } else {
+                return false;
+            }
+        }
+
+        @Override
         public void detach() {
             super.detach();
         }
 
         // 处理法术伤害，如果存在攻击目标则免疫伤害并反弹法术
         public boolean handleMagicDamage(Object src, int damage) {
-            // 检查是否有记录的攻击者和防御者
-            if (attacker == null || defender == null) {
+            // 检查是否在 AntiMagic.RESISTS 列表中（只抵抗特定魔法）
+            boolean isResisted = false;
+            for (Class<?> resistedClass : AntiMagic.RESISTS) {
+                if (resistedClass.isInstance(src)) {
+                    isResisted = true;
+                    break;
+                }
+            }
+            
+            // 如果不是被抵抗的魔法类型，不触发反弹
+            if (!isResisted) {
+                return false;
+            }
+            
+            // 检查是否有防御者（attacker 可能为 null，例如陷阱）
+            if (defender == null) {
                 return false;
             }
 
-            // 检查双方是否都存活
-            if (!defender.isAlive() || !attacker.isAlive()) {
+            // 检查防御者是否存活
+            if (!defender.isAlive()) {
                 return false;
             }
-
-            // 显示反弹效果
-            defender.sprite.parent.add(new Beam.LightRay(defender.sprite.center(), attacker.sprite.center()));
-
-            // 音效和视觉效果
-            Sample.INSTANCE.play(Assets.Sounds.HIT_MAGIC, 1, Random.Float(0.87f, 1.15f));
-            defender.sprite.burst(0xFFFFFFFF, 10);
-
-            // 对攻击者造成相同的法术伤害
-            DM100.LightningBolt dm100 = new DM100.LightningBolt();
-            attacker.damage(damage, dm100);
-
-//            // 日志输出
-//            if (Dungeon.level.heroFOV[defender.pos] || Dungeon.level.heroFOV[attacker.pos]) {
-//                GLog.i(Messages.get(this, "magic_reflect", defender.name(), attacker.name(), damage));
-//            }
-
+            
+            // 消耗一次次数
             lossCount(1);
-            if( count==0 )detach();
+
+            // 如果有攻击者且存活，则反弹伤害
+            if (attacker != null && attacker.isAlive()) {
+                // 显示反弹效果
+                defender.sprite.parent.add(new Beam.LightRay(defender.sprite.center(), attacker.sprite.center()));
+
+                // 音效和视觉效果
+                Sample.INSTANCE.play(Assets.Sounds.HIT_MAGIC, 1, Random.Float(0.87f, 1.15f));
+                defender.sprite.burst(0xFFFFFFFF, 10);
+
+                // 对攻击者造成相同的法术伤害
+                DM100.LightningBolt dm100 = new DM100.LightningBolt();
+                attacker.damage(damage, dm100);
+            } else {
+                // 没有攻击者时（如陷阱），只显示防御效果
+                Sample.INSTANCE.play(Assets.Sounds.HIT_MAGIC, 1, Random.Float(0.87f, 1.15f));
+                defender.sprite.burst(0xFFFFFFFF, 10);
+            }
+
+            // 如果次数用完，移除 Buff
+            if (count <= 0) {
+                detach();
+            }
 
             return true; // 表示已处理伤害，免疫
         }
