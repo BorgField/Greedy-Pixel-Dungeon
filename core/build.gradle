@@ -7,4 +7,16 @@ dependencies {
     api project(':SPD-classes')
     implementation project(':services')
     implementation 'cat.ereza:customactivityoncrash:2.2.0'
+
+    // 海克斯强化系统：JSON 数据解析（与 SPD-classes 中 Bundle 使用的版本一致）
+    implementation "org.json:json:20170516"
+
+    testImplementation 'junit:junit:4.13.2'
+}
+
+// 测试时可将 assets 加入 classpath，便于加载 hex_data.json
+sourceSets {
+    test {
+        resources.srcDirs += 'src/main/assets'
+    }
 }
