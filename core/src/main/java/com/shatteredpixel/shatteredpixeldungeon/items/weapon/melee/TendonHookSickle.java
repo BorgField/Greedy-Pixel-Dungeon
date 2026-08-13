@@ -420,21 +420,25 @@ public class TendonHookSickle extends MeleeWeapon {
         public boolean act() {
             minTurnsLeft--;
             if (active) {
+                // 武器已被替换为其他武器时，结束姿态（与主动卸下时一致：进入冷却）
+                if (!(((Hero) target).belongings.weapon instanceof TendonHookSickle)) {
+                    Buff.affect(target, PredatorCooldown.class, 74f);
+                    active = false;
+                    detach();
+                    return true;
+                }
                 // 每回合减少10点能量
-                TendonHookSickle weapon = (TendonHookSickle) ((Hero) target).belongings.weapon;
-                if (weapon != null) {
-                    addEnergy(-10);
-                    // 能量过低buff惩罚
-                    if (getEnergy() <= -50) {
-                        active = false;
-                        int damage = target.HP / 2;
-                        Bleeding bleeding = new Bleeding();
-                        target.damage(damage, bleeding);
-                        GLog.w(Messages.get(this, "energy_depleted"));
-                        Buff.affect(target, PredatorCooldown.class, 150f);
-                        detach();
-                        return true;
-                    }
+                addEnergy(-10);
+                // 能量过低buff惩罚
+                if (getEnergy() <= -50) {
+                    active = false;
+                    int damage = target.HP / 2;
+                    Bleeding bleeding = new Bleeding();
+                    target.damage(damage, bleeding);
+                    GLog.w(Messages.get(this, "energy_depleted"));
+                    Buff.affect(target, PredatorCooldown.class, 150f);
+                    detach();
+                    return true;
                 }
             }
             if (!active && minTurnsLeft <= 0){
@@ -446,11 +450,16 @@ public class TendonHookSickle extends MeleeWeapon {
         }
 
         private void refreshRCH() {
+            if (!(target instanceof Hero)
+                    || !(((Hero) target).belongings.weapon instanceof TendonHookSickle)) {
+                return;
+            }
+            TendonHookSickle weapon = (TendonHookSickle) ((Hero) target).belongings.weapon;
             PredatorStance stance = target.buff(PredatorStance.class);
             if (stance != null && stance.active) {
-                ((TendonHookSickle) ((Hero) target).belongings.weapon).RCH = 4;
+                weapon.RCH = 4;
             } else {
-                ((TendonHookSickle) ((Hero) target).belongings.weapon).RCH = 2;
+                weapon.RCH = 2;
             }
         }
 

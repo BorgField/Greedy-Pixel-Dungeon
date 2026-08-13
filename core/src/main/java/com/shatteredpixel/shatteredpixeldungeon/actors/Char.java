@@ -631,7 +631,11 @@ public abstract class Char extends Actor {
 		return cachedShield;
 	}
 	
-	@Deprecated
+	/**
+	 * 伤害入口（兼容重载）：自动推断伤害类型后进入统一处理管道。
+	 * 新代码建议直接使用三参版本 {@link #damage(int, Object, DamageType)}，
+	 * 由调用方显式声明伤害类型，便于扩展新的伤害种类。
+	 */
 	public void damage( int dmg, Object src ) {
 		damage(dmg, src, inferDamageType(src));
 	}
@@ -639,32 +643,34 @@ public abstract class Char extends Actor {
 	public void damage( int dmg, Object src, DamageType type ) {
 		if (!isAlive() || dmg < 0) return;
 
-		// 阶段 0: 特殊中断处理 (收割流血、驱散、无敌)
-		if (buff(Sickle.HarvestBleedTracker.class) != null) { handleHarvestBleed(dmg, src); return; }
-		if (handleDispellingMagic(src, type, dmg)) return;
+		// 阶段 0: 特殊中断处理 (驱散、无敌)
+		if (handleDispellingMagic(src, dmg)) return;
 		if (isInvulnerable(src.getClass())) { sprite.showStatus(CharSprite.POSITIVE, Messages.get(this, "invulnerable")); return; }
 
 		// 阶段 1: 伤害分摊 (生命链接)
 		int rawDmg = distributeLifeLinkDamage(dmg, src, type);
 
 		// 阶段 2: 全局减伤与状态清理 (光环、末日、死亡标记等)
-		float damage = applyDamageReductions(rawDmg, src, type);
+		float damage = applyDamageReductions(rawDmg, src);
 
-		// 阶段 3: 伤害抵抗层 (免疫、抗性、冠军减免)
-		damage = applyResistancesAndChamps(damage, type);
+		// 阶段 3: 收割流血 (上游语义: 在抵抗判定前用分摊后的原始伤害结算)
+		if (buff(Sickle.HarvestBleedTracker.class) != null) { handleHarvestBleed(rawDmg); return; }
 
-		// 阶段 4: 二次减免层 (魔法减免、麻痹触发)
+		// 阶段 4: 伤害抵抗层 (免疫、抗性、冠军减免)
+		damage = applyResistancesAndChamps(damage, src, type);
+
+		// 阶段 5: 二次减免层 (魔法减免、麻痹触发)
 		int roundedDmg = applySpecialDefense(Math.round(damage), type);
 
-		// 阶段 5: 战斗修饰器 (模组扩展点)
+		// 阶段 6: 战斗修饰器 (模组扩展点)
 		roundedDmg = CombatModifier.INSTANCE.damage(this, roundedDmg, src);
 
-		// 阶段 6: 最终结算 (护盾、附魔特效、死亡判定)
+		// 阶段 7: 最终结算 (护盾、附魔特效、死亡判定)
 		applyFinalDamageAndDeath(roundedDmg, src, type);
 	}
 
 	private DamageType inferDamageType(Object src) {
-		// 临时过渡逻辑
+		// 兼容推断逻辑：仅为未迁移的三参调用提供兜底，新代码应显式传类型
 		if (src instanceof Hunger) return DamageType.HUNGER;
 		if (src instanceof Burning) return DamageType.BURNING;
 		if (src instanceof Frost || src instanceof Chill) return DamageType.FROST;
@@ -678,6 +684,7 @@ public abstract class Char extends Actor {
 		if (src instanceof Corruption) return DamageType.CORRUPTION;
 		if (src instanceof AscensionChallenge) return DamageType.AMULET;
 		if (src instanceof Pickaxe) return DamageType.PICK;
+		if (src instanceof GeyserTrap || src instanceof StormCloud) return DamageType.WATER;
 		if (AntiMagic.RESISTS.contains(src.getClass())) return DamageType.MAGICAL;
 		if (NO_ARMOR_PHYSICAL_SOURCES.contains(src.getClass())) return DamageType.PHYSICAL_NO_BLOCK;
 		return DamageType.PHYSICAL;
@@ -742,7 +749,6 @@ public abstract class Char extends Actor {
 	//This is relevant because we call isAlive during drawing, which has both performance
 	//and thread coordination implications
 	public boolean deathMarked = false;
-	private int hitMissIcon = -1; // 用于在 attack 和 damage 之间传递命中/闪避图标信息
 	
 	public boolean isAlive() {
 		return HP > 0 || deathMarked;
@@ -1488,7 +1494,7 @@ public abstract class Char extends Actor {
 
 	// ==================== Damage 系统重构 ====================
 
-	private void handleHarvestBleed(int dmg, Object src) {
+	private void handleHarvestBleed(int dmg) {
 		buff(Sickle.HarvestBleedTracker.class).detach();
 		if (!isImmune(Bleeding.class)) {
 			Bleeding b = buff(Bleeding.class);
@@ -1500,7 +1506,7 @@ public abstract class Char extends Actor {
 		}
 	}
 
-	private boolean handleDispellingMagic(Object src, DamageType type, int dmg) {
+	private boolean handleDispellingMagic(Object src, int dmg) {
 		PotionOfDispelling.DispellingMini buff = buff(PotionOfDispelling.DispellingMini.class);
 		return buff != null && buff.handleMagicDamage(src, dmg);
 	}
@@ -1529,7 +1535,7 @@ public abstract class Char extends Actor {
 		return perTarget;
 	}
 
-	private float applyDamageReductions(float damage, Object src, DamageType type) {
+	private float applyDamageReductions(float damage, Object src) {
 		// 全局百分比减伤
 		if (!(src instanceof Char) && Dungeon.hero.alignment == alignment
 				&& Dungeon.hero.buff(AuraOfProtection.AuraBuff.class) != null
@@ -1554,8 +1560,15 @@ public abstract class Char extends Actor {
 		return damage;
 	}
 
-	private float applyResistancesAndChamps(float damage, DamageType type) {
-		Class<?> effectClass = getClassForDamageType(type);
+	/**
+	 * 阶段4: 免疫与抗性判定。
+	 * 注意: 抵抗/免疫必须基于实际伤害来源类 (src.getClass()) 而非 DamageType ——
+	 * 上游的 resist()/isImmune() 是类匹配体系 (c.isAssignableFrom(src.getClass()))，
+	 * 例如魔法伤害的来源可以是任意法杖/卷轴/护符类，无法由枚举唯一确定。
+	 * DamageType 仅用于图标与魔法分类 (见 applySpecialDefense)。
+	 */
+	private float applyResistancesAndChamps(float damage, Object src, DamageType type) {
+		Class<?> effectClass = src.getClass();
 		damage = isImmune(effectClass) ? 0 : damage * resist(effectClass);
 		// 冠军敌人减免
 		for (ChampionEnemy buff : buffs(ChampionEnemy.class)) {
@@ -1564,26 +1577,9 @@ public abstract class Char extends Actor {
 		return damage;
 	}
 
-	private Class<?> getClassForDamageType(DamageType type) {
-		switch (type) {
-			case BURNING: return Burning.class;
-			case FROST: return Frost.class;
-			case SHOCKING: return Electricity.class;
-			case BLEEDING: return Bleeding.class;
-			case TOXIC: return ToxicGas.class;
-			case CORROSION: return Corrosion.class;
-			case POISON: return Poison.class;
-			case OOZE: return Ooze.class;
-			case DEFERRED: return Viscosity.DeferedDamage.class;
-			case CORRUPTION: return Corruption.class;
-			case AMULET: return AscensionChallenge.class;
-			default: return Object.class;
-		}
-	}
-
 	private int applySpecialDefense(int dmg, DamageType type) {
 		// 魔法伤害特殊减免
-		if (type == DamageType.MAGICAL || type == DamageType.MAGICAL_DISPELLING) {
+		if (type.isMagical()) {
 			dmg -= AntiMagic.drRoll(this, glyphLevel(AntiMagic.class));
 			if (buff(ArcaneArmor.class) != null) dmg -= Random.NormalIntRange(0, buff(ArcaneArmor.class).level());
 			if (dmg < 0) dmg = 0;
@@ -1603,12 +1599,9 @@ public abstract class Char extends Actor {
 		}
 
 		int shielded = dmg;
-		if (!(src instanceof Hunger)) {
-			for (ShieldBuff s : buffs(ShieldBuff.class)) {
-				dmg = s.absorbDamage(dmg);
-				if (dmg == 0) break;
-			}
-		}
+		// 使用 ShieldBuff.processDamage: 按 shieldUsePriority 排序消耗、跳过0护盾、
+		// 并在英雄护盾被击破时触发战士 ProvokedAnger 天赋
+		dmg = ShieldBuff.processDamage(this, dmg, src);
 		shielded -= dmg;
 		HP -= dmg;
 
@@ -1634,76 +1627,22 @@ public abstract class Char extends Actor {
 			}
 		}
 
-		showDamageIcon(dmg + shielded, type);
+		showDamageIcon(dmg + shielded, src, type);
 		if (HP < 0) HP = 0;
 		if (!isAlive()) die(src);
 		else if (HP == 0 && buff(DeathMark.DeathMarkTracker.class) != null) DeathMark.processFearTheReaper(this);
 	}
 
-	private void showDamageIcon(int totalDmg, DamageType type) {
+	private void showDamageIcon(int totalDmg, Object src, DamageType type) {
 		if (sprite == null) return;
-		int icon;
-		switch (type) {
-			case PHYSICAL:
-				icon = FloatingText.PHYS_DMG;
-				break;
-			case PHYSICAL_NO_BLOCK:
-				icon = FloatingText.PHYS_DMG_NO_BLOCK;
-				break;
-			case MAGICAL:
-			case MAGICAL_DISPELLING:
-				icon = FloatingText.MAGIC_DMG;
-				break;
-			case PICK:
-				icon = FloatingText.PICK_DMG;
-				break;
-			case HUNGER:
-				icon = FloatingText.HUNGER;
-				break;
-			case BURNING:
-				icon = FloatingText.BURNING;
-				break;
-			case FROST:
-				icon = FloatingText.FROST;
-				break;
-			case WATER:
-				icon = FloatingText.WATER;
-				break;
-			case SHOCKING:
-				icon = FloatingText.SHOCKING;
-				break;
-			case BLEEDING:
-				icon = FloatingText.BLEEDING;
-				break;
-			case TOXIC:
-				icon = FloatingText.TOXIC;
-				break;
-			case CORROSION:
-				icon = FloatingText.CORROSION;
-				break;
-			case POISON:
-				icon = FloatingText.POISON;
-				break;
-			case OOZE:
-				icon = FloatingText.OOZE;
-				break;
-			case DEFERRED:
-				icon = FloatingText.DEFERRED;
-				break;
-			case CORRUPTION:
-				icon = FloatingText.CORRUPTION;
-				break;
-			case AMULET:
-				icon = FloatingText.AMULET;
-				break;
-			default:
-				icon = FloatingText.PHYS_DMG;
-				break;
-		}
-		if ((icon == FloatingText.PHYS_DMG || icon == FloatingText.PHYS_DMG_NO_BLOCK) && hitMissIcon != -1) {
-			if (icon == FloatingText.PHYS_DMG_NO_BLOCK) hitMissIcon += 18;
-			icon = hitMissIcon;
-			hitMissIcon = -1;
+		int icon = type.icon;
+		// 特殊职业: 狙击手远程/武僧徒手攻击显示无视护甲图标
+		if (src == Dungeon.hero
+				&& (Dungeon.hero.subClass == HeroSubClass.SNIPER
+					&& !Dungeon.level.adjacent(Dungeon.hero.pos, pos)
+					&& Dungeon.hero.belongings.attackingWeapon() instanceof MissileWeapon
+				|| Dungeon.hero.buff(MonkEnergy.MonkAbility.UnarmedAbilityTracker.class) != null)) {
+			icon = FloatingText.PHYS_DMG_NO_BLOCK;
 		}
 		sprite.showStatusWithIcon(CharSprite.NEGATIVE, Integer.toString(totalDmg), icon);
 	}
