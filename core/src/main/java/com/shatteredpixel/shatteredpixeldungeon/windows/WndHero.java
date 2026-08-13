@@ -210,6 +210,23 @@ public class WndHero extends WndTabbed {
 			itemButton.setRect(title.right() + 1, itemButton.height() + 16, 16, 16);
 			if (Dungeon.isChallenged(Challenges.TEST_MODE)) add(itemButton);
 
+			IconButton testButton = new IconButton(Icons.get(Icons.TALENT)) {
+				@Override
+				protected void onClick() {
+					super.onClick();
+					if (ShatteredPixelDungeon.scene() instanceof GameScene) {
+						GameScene.show(new HexChoiceWindow());
+					}
+				}
+
+				@Override
+				protected String hoverText() {
+					return M.L(HeroStat.class, "hex_entry");
+				}
+			};
+			testButton.setRect(title.right() - 8, itemButton.height() + 16, 16, 16);
+			if (Dungeon.isChallenged(Challenges.TEST_MODE)) add(testButton);
+
 			pos = title.bottom() + GAP;
 
 			if (useIconLayout) {
