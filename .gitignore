@@ -21,3 +21,8 @@ google-services.json
 .idea/
 *.iml
 *.idea
+
+# AI tool local files
+.cursor/
+AGENTS.md
+docs/Agent-*.md
