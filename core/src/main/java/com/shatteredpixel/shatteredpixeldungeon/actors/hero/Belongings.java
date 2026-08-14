@@ -257,6 +257,9 @@ public class Belongings implements Iterable<Item> {
 
 		secondWep = (KindOfWeapon) bundle.get(SECOND_WEP);
 		if (secondWep() != null)    secondWep().activate(owner);
+
+		// 读档后刷新多持系统缓存，避免防御计算读到过期武器数组
+		if (owner.multiWielding != null) owner.multiWielding.updateWeapons();
 	}
 
 	public List<KindOfWeapon> getWeapons() {

@@ -2,6 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ShivaBangle;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.offhand.OffHandWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
@@ -13,6 +14,8 @@ public class MultiWielding {
     private final Hero hero;
     private int currentAttackIndex = 0;
     private final KindOfWeapon[] weapons = new KindOfWeapon[4];
+    // 是否正处于多持攻击流程中，用于区分抛投武器/技能/空手等其他攻击来源
+    private boolean multiWieldAttackActive = false;
     
     // 武器槽位索引（对应 Belongings.weapon/weapon2/weapon3/weapon4）
     private static final int SLOT_1 = 0;  // 第一组主手
@@ -51,6 +54,10 @@ public class MultiWielding {
                 || weapons[1] != null
                 || weapons[2] != null
                 || weapons[3] != null;
+    }
+
+    public boolean isMultiWieldAttackActive() {
+        return multiWieldAttackActive;
     }
 
     public KindOfWeapon currentWeapon() {
@@ -180,18 +187,38 @@ public class MultiWielding {
             return hit;
         }
 
-        // 计算平均延迟（依然使用 reachableWeapons）
-        float totalDelay = 0f;
-        for (KindOfWeapon w : reachableWeapons) {
-            totalDelay += w.delayFactor(hero);
+        multiWieldAttackActive = true;
+        try {
+            // 计算平均延迟（依然使用 reachableWeapons）
+            float totalDelay = 0f;
+            for (KindOfWeapon w : reachableWeapons) {
+                totalDelay += w.delayFactor(hero);
+            }
+            float averageDelay = totalDelay / reachableWeapons.size();
+
+            // 执行分组攻击（不再传递 reachableWeapons）
+            boolean anyHit = executeGroupedAttacks(enemy, dmgMulti, dmgBonus, accMulti);
+
+            hero.spend(applyAttackSpeedModifiers(averageDelay));
+            return anyHit;
+        } finally {
+            multiWieldAttackActive = false;
         }
-        float averageDelay = totalDelay / reachableWeapons.size();
+    }
 
-        // 执行分组攻击（不再传递 reachableWeapons）
-        boolean anyHit = executeGroupedAttacks(enemy, dmgMulti, dmgBonus, accMulti);
-
-        hero.spend(averageDelay);
-        return anyHit;
+    // 应用与 Hero.attackDelay() 一致的攻速修正：
+    // 连续打击追踪器（0延迟）与战狂姿态攻速加成
+    private float applyAttackSpeedModifiers(float delay) {
+        Talent.LethalMomentumTracker momentum = hero.buff(Talent.LethalMomentumTracker.class);
+        if (momentum != null) {
+            momentum.detach();
+            return 0f;
+        }
+        ShivaBangle.MultiArmBlows multiArm = hero.buff(ShivaBangle.MultiArmBlows.class);
+        if (multiArm != null) {
+            return multiArm.attackDelayBonus(delay);
+        }
+        return delay;
     }
 
     private boolean executeGroupedAttacks(Char enemy, float dmgMulti, float dmgBonus, float accMulti) {

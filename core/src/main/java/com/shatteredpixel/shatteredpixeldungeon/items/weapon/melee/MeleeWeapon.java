@@ -408,15 +408,29 @@ public class MeleeWeapon extends Weapon {
 	@Override
 	public int buffedLvl() {
 		if (!evaluatingTwinUpgrades && Dungeon.hero != null && isEquipped(Dungeon.hero) && Dungeon.hero.hasTalent(Talent.TWIN_UPGRADES)){
+			// 检查所有武器槽位（含双持槽位2/3/4与冠军副武器槽）
+			KindOfWeapon[] equipped = {
+					Dungeon.hero.belongings.weapon(),
+					Dungeon.hero.belongings.weapon2(),
+					Dungeon.hero.belongings.weapon3(),
+					Dungeon.hero.belongings.weapon4(),
+					Dungeon.hero.belongings.secondWep()
+			};
 			KindOfWeapon other = null;
-			if (Dungeon.hero.belongings.weapon() != this) other = Dungeon.hero.belongings.weapon();
-			if (Dungeon.hero.belongings.secondWep() != this) other = Dungeon.hero.belongings.secondWep();
+			int otherLevel = -1;
+			for (KindOfWeapon w : equipped) {
+				if (w != null && w != this && w instanceof MeleeWeapon){
+					evaluatingTwinUpgrades = true;
+					int lvl = w.buffedLvl();
+					evaluatingTwinUpgrades = false;
+					if (lvl > otherLevel){
+						otherLevel = lvl;
+						other = w;
+					}
+				}
+			}
 
-			if (other instanceof MeleeWeapon) {
-				evaluatingTwinUpgrades = true;
-				int otherLevel = other.buffedLvl();
-				evaluatingTwinUpgrades = false;
-
+			if (other != null) {
 				//weaker weapon needs to be 2/1/0 tiers lower, based on talent level
 				if ((tier + (3 - Dungeon.hero.pointsInTalent(Talent.TWIN_UPGRADES))) <= ((MeleeWeapon) other).tier
 						&& otherLevel > super.buffedLvl()) {

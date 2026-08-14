@@ -91,7 +91,7 @@ abstract public class KindOfWeapon extends EquipableItem {
         }
     }
 
-    private static boolean isSwiftEquipping = false;
+    private boolean isSwiftEquipping = false;
 
     @Override
     public boolean doEquip(Hero hero) {
@@ -398,6 +398,7 @@ abstract public class KindOfWeapon extends EquipableItem {
             
 			// 触发装备变化事件
 			EventManager.emit(new EquipmentChangedEvent(hero, this, true));
+			hero.multiWielding.updateWeapons();
 			
 			return true;
         } else {
@@ -421,7 +422,7 @@ abstract public class KindOfWeapon extends EquipableItem {
         return equipToSlot(hero, WeaponSlot.SECONDARY);
     }
 
-    @Override
+@Override
     public boolean doUnequip(Hero hero, boolean collect, boolean single) {
         WeaponSlot slot = findEquippedSlot(hero);
         if (slot == null) return false;
@@ -429,6 +430,7 @@ abstract public class KindOfWeapon extends EquipableItem {
 		if (super.doUnequip(hero, collect, single)) {
 			// 触发装备变化事件
 			EventManager.emit(new EquipmentChangedEvent(hero, this, false));
+			hero.multiWielding.updateWeapons();
 			return true;
         } else {
             setWeaponInSlot(hero, slot, this);

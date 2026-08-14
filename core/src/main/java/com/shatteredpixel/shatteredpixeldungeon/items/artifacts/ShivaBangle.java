@@ -190,17 +190,12 @@ public class ShivaBangle extends Artifact {
         if (super.doUnequip(hero, collect, single)) {
             // 卸下时，将weapon3和weapon4的武器放回背包或掉落
             if (hero.belongings.weapon3 != null) {
-                if (!hero.belongings.weapon3.doPickUp(hero)) {
-                    Dungeon.level.drop(hero.belongings.weapon3, hero.pos);
-                }
-                hero.belongings.weapon3 = null;
+                hero.belongings.weapon3.doUnequip(hero, true, false);
             }
             if (hero.belongings.weapon4 != null) {
-                if (!hero.belongings.weapon4.doPickUp(hero)) {
-                    Dungeon.level.drop(hero.belongings.weapon4, hero.pos);
-                }
-                hero.belongings.weapon4 = null;
+                hero.belongings.weapon4.doUnequip(hero, true, false);
             }
+            hero.multiWielding.updateWeapons();
             return true;
         } else {
             return false;
@@ -519,6 +514,7 @@ public class ShivaBangle extends Artifact {
         private static final float BTN_GAP	= 12;
         private static final int WIDTH		= 116;
 
+        private Hero wndHero = Dungeon.hero;
         private ItemButton btnWeapon3;
         private ItemButton btnWeapon4;
 
@@ -540,20 +536,9 @@ public class ShivaBangle extends Artifact {
             btnWeapon3 = new ItemButton(){
                 @Override
                 protected void onClick() {
-                    Hero hero = Dungeon.hero;
-                    if (hero.belongings.weapon3 != null){
-                        item(new WndBag.Placeholder(ItemSpriteSheet.WEAPON_HOLDER));
-                        if (!hero.belongings.weapon3.doPickUp(hero)){
-                            Dungeon.level.drop(hero.belongings.weapon3, hero.pos);
-                        }
-                        hero.belongings.weapon3 = null;
-
-                        // 卸下weapon3的武器后，更新weapon4的占位符
-                        if (hero.belongings.weapon4 != null) {
-                            btnWeapon4.item(hero.belongings.weapon4);
-                        } else {
-                            btnWeapon4.item(new WndBag.Placeholder(ItemSpriteSheet.WEAPON_HOLDER));
-                        }
+                    if (wndHero.belongings.weapon3 != null){
+                        wndHero.belongings.weapon3.doUnequip(wndHero, true, false);
+                        updateButtons();
                     } else {
                         GameScene.selectItem(new WndBag.ItemSelector() {
 
@@ -581,34 +566,18 @@ public class ShivaBangle extends Artifact {
                                     hide();
                                 } else {
                                     KindOfWeapon weapon = (KindOfWeapon) item;
-                                    boolean isTwoHanded = weapon instanceof MeleeWeapon && ((MeleeWeapon) weapon).isTwoHanded();
-
-                                    // 如果是双手武器，需要卸下weapon4的武器
-                                    if (isTwoHanded && hero.belongings.weapon4 != null) {
-                                        if (!hero.belongings.weapon4.doPickUp(hero)){
-                                            Dungeon.level.drop(hero.belongings.weapon4, hero.pos);
-                                        }
-                                        hero.belongings.weapon4 = null;
+                                    // 双手武器会占整组，先清空同组的weapon4
+                                    if (weapon instanceof MeleeWeapon && ((MeleeWeapon) weapon).isTwoHanded()
+                                            && wndHero.belongings.weapon4 != null) {
+                                        wndHero.belongings.weapon4.doUnequip(wndHero, true, false);
                                     }
-
-                                    if (item.isEquipped(hero)){
-                                        weapon.doUnequip(hero, false, false);
-                                    } else {
-                                        item.detach(hero.belongings.backpack);
+                                    // 武器可能已在其他槽位装备，先卸下回背包
+                                    if (weapon.isEquipped(wndHero)){
+                                        weapon.doUnequip(wndHero, true, false);
                                     }
-                                    hero.belongings.weapon3 = weapon;
-                                    hero.belongings.weapon3.activate(hero);
-                                    item(hero.belongings.weapon3);
-
-                                    // 装备weapon3的武器后，更新weapon4的占位符
-                                    if (isTwoHanded) {
-                                        // 如果装备的是双手武器，将weapon4的占位符修改为X_NO
-                                        btnWeapon4.item(new WndBag.Placeholder(ItemSpriteSheet.X_NO));
-                                    } else if (hero.belongings.weapon4 != null) {
-                                        btnWeapon4.item(hero.belongings.weapon4);
-                                    } else {
-                                        btnWeapon4.item(new WndBag.Placeholder(ItemSpriteSheet.WEAPON_HOLDER));
-                                    }
+                                    // 走标准装备流程（耗时、激活、事件、缓存刷新）
+                                    weapon.equipToSlot(wndHero, KindOfWeapon.WeaponSlot.PRIMARY_3);
+                                    updateButtons();
                                 }
                             }
                         });
@@ -625,21 +594,15 @@ public class ShivaBangle extends Artifact {
                 }
             };
             btnWeapon3.setRect( (WIDTH - BTN_GAP) / 2 - BTN_SIZE, message.top() + message.height() + GAP, BTN_SIZE, BTN_SIZE );
-            if (Dungeon.hero.belongings.weapon3 != null) {
-                btnWeapon3.item(Dungeon.hero.belongings.weapon3);
-            } else {
-                btnWeapon3.item(new WndBag.Placeholder(ItemSpriteSheet.WEAPON_HOLDER));
-            }
             add( btnWeapon3 );
 
             // 武器4按钮
             btnWeapon4 = new ItemButton(){
                 @Override
                 protected void onClick() {
-                    Hero hero = Dungeon.hero;
                     // 检查weapon3是否装备了双手武器
-                    boolean weapon3IsTwoHanded = hero.belongings.weapon3 instanceof MeleeWeapon &&
-                            ((MeleeWeapon) hero.belongings.weapon3).isTwoHanded();
+                    boolean weapon3IsTwoHanded = wndHero.belongings.weapon3 instanceof MeleeWeapon &&
+                            ((MeleeWeapon) wndHero.belongings.weapon3).isTwoHanded();
 
                     if (weapon3IsTwoHanded) {
                         // 如果weapon3装备了双手武器，显示警告消息
@@ -647,12 +610,9 @@ public class ShivaBangle extends Artifact {
                         return;
                     }
 
-                    if (hero.belongings.weapon4 != null){
-                        item(new WndBag.Placeholder(ItemSpriteSheet.WEAPON_HOLDER));
-                        if (!hero.belongings.weapon4.doPickUp(hero)){
-                            Dungeon.level.drop(hero.belongings.weapon4, hero.pos);
-                        }
-                        hero.belongings.weapon4 = null;
+                    if (wndHero.belongings.weapon4 != null){
+                        wndHero.belongings.weapon4.doUnequip(wndHero, true, false);
+                        updateButtons();
                     } else {
                         GameScene.selectItem(new WndBag.ItemSelector() {
 
@@ -690,14 +650,13 @@ public class ShivaBangle extends Artifact {
                                         hide();
                                         return;
                                     }
-                                    if (item.isEquipped(hero)){
-                                        weapon.doUnequip(hero, false, false);
-                                    } else {
-                                        item.detach(hero.belongings.backpack);
+                                    // 武器可能已在其他槽位装备，先卸下回背包
+                                    if (weapon.isEquipped(wndHero)){
+                                        weapon.doUnequip(wndHero, true, false);
                                     }
-                                    hero.belongings.weapon4 = weapon;
-                                    hero.belongings.weapon4.activate(hero);
-                                    item(hero.belongings.weapon4);
+                                    // 走标准装备流程（耗时、激活、事件、缓存刷新）
+                                    weapon.equipToSlot(wndHero, KindOfWeapon.WeaponSlot.PRIMARY_4);
+                                    updateButtons();
                                 }
                             }
                         });
@@ -714,22 +673,30 @@ public class ShivaBangle extends Artifact {
                 }
             };
             btnWeapon4.setRect( btnWeapon3.right() + BTN_GAP, btnWeapon3.top(), BTN_SIZE, BTN_SIZE );
+            add( btnWeapon4 );
 
-            // 检查weapon3是否装备了双手武器
-            boolean weapon3IsTwoHanded = Dungeon.hero.belongings.weapon3 instanceof MeleeWeapon &&
-                    ((MeleeWeapon) Dungeon.hero.belongings.weapon3).isTwoHanded();
+            updateButtons();
 
-            if (Dungeon.hero.belongings.weapon4 != null) {
-                btnWeapon4.item(Dungeon.hero.belongings.weapon4);
+            resize(WIDTH, (int)(btnWeapon4.bottom() + GAP));
+        }
+
+        // 统一刷新两个按钮的显示状态
+        private void updateButtons() {
+            if (wndHero.belongings.weapon3 != null) {
+                btnWeapon3.item(wndHero.belongings.weapon3);
+            } else {
+                btnWeapon3.item(new WndBag.Placeholder(ItemSpriteSheet.WEAPON_HOLDER));
+            }
+            boolean weapon3IsTwoHanded = wndHero.belongings.weapon3 instanceof MeleeWeapon &&
+                    ((MeleeWeapon) wndHero.belongings.weapon3).isTwoHanded();
+            if (wndHero.belongings.weapon4 != null) {
+                btnWeapon4.item(wndHero.belongings.weapon4);
             } else if (weapon3IsTwoHanded) {
                 // 如果weapon3装备了双手武器，weapon4的占位符修改为X_NO
                 btnWeapon4.item(new WndBag.Placeholder(ItemSpriteSheet.X_NO));
             } else {
                 btnWeapon4.item(new WndBag.Placeholder(ItemSpriteSheet.WEAPON_HOLDER));
             }
-            add( btnWeapon4 );
-
-            resize(WIDTH, (int)(btnWeapon4.bottom() + GAP));
         }
 
     }

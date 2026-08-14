@@ -1536,13 +1536,18 @@ public class Hero extends Char {
 
 		KindOfWeapon wep;
 
-		if (multiWielding.hasAnyWeapon()) damage = multiWielding.weaponProc( this, enemy, damage );
-
 		if (RingOfForce.fightingUnarmed(this) && !RingOfForce.unarmedGetsWeaponEnchantment(this)){
 			wep = null;
 		} else {
 			wep = belongings.attackingWeapon();
 		}
+
+		boolean multiWieldAttack = multiWielding.isMultiWieldAttackActive();
+
+		// 多持攻击时由 MultiWielding 统一处理武器 proc（含双持倍率调整）；
+		// 其余攻击来源（抛投武器、决斗者技能、空手等）不经过 MultiWielding，
+		// 由下方常规路径 proc，避免同一武器重复触发
+		if (multiWieldAttack) damage = multiWielding.weaponProc( this, enemy, damage );
 
 		// ShivaBangle攻击时获取经验（空手时）
 		if (buff(ShivaBangle.MultiArmBlows.class) != null) {
@@ -1551,9 +1556,9 @@ public class Hero extends Char {
 
 		damage = Talent.onAttackProc( this, enemy, damage );
 
-		if (wep != null) {
+		if (!multiWieldAttack && wep != null) {
 			damage = wep.proc( this, enemy, damage );
-		} else {
+		} else if (wep == null) {
 			boolean wasEnemy = enemy.alignment == Alignment.ENEMY;
 			if (buff(BodyForm.BodyFormBuff.class) != null
 					&& buff(BodyForm.BodyFormBuff.class).enchant() != null){
