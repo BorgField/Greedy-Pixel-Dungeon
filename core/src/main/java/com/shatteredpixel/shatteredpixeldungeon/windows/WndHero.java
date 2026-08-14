@@ -32,8 +32,6 @@ import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
-import com.shatteredpixel.shatteredpixeldungeon.custom.buffs.GameTracker;
-import com.shatteredpixel.shatteredpixeldungeon.custom.dict.Dict;
 import com.shatteredpixel.shatteredpixeldungeon.custom.dict.HeroStat;
 import com.shatteredpixel.shatteredpixeldungeon.custom.messages.M;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -44,7 +42,6 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIcon;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
-import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.StatusPane;
@@ -61,7 +58,6 @@ import com.watabou.noosa.ui.Component;
 
 import java.util.ArrayList;
 import java.util.Locale;
-import java.util.regex.Pattern;
 
 public class WndHero extends WndTabbed {
 
@@ -150,7 +146,6 @@ public class WndHero extends WndTabbed {
 
 		private static final int GAP = 4;
 		private float pos;
-		private final boolean useIconLayout = SPDSettings.graphicStats(); // 控制使用哪种布局
 
 		public StatsTab() {
 			initialize();
@@ -198,7 +193,7 @@ public class WndHero extends WndTabbed {
 				@Override
 				protected void onClick() {
 					super.onClick();
-					GameScene.show(new StatsTab.WndTreasureGenerated());
+					GameScene.show(new WndTreasureGenerated());
 				}
 
 				@Override
@@ -229,7 +224,7 @@ public class WndHero extends WndTabbed {
 
 			pos = title.bottom() + GAP;
 
-			if (useIconLayout) {
+			if (SPDSettings.graphicStats()) {
 				// 使用第二种布局（图标布局）
 				initializeIconLayout();
 			} else {
@@ -268,33 +263,17 @@ public class WndHero extends WndTabbed {
 			pos += GAP;
 
 			Hunger hunger = Dungeon.hero.buff(Hunger.class);
-			String hunger_str = "null";
+			String hunger_str = M.L(HeroStat.class, "hunger_none");
 			if (hunger != null) {
-				hunger_str = hunger.hunger() + "/" + Hunger.STARVING;
+				hunger_str = hunger.hunger() + "/" + (int)Hunger.STARVING;
 			}
-			statSlot(M.L(Challenges.class, "hunger"), hunger_str);
-			statSlot(M.L(Challenges.class, "turns"), String.format(Locale.ROOT, "%.2f", Statistics.turnsPassed));
+			statSlot(M.L(HeroStat.class, "hunger"), hunger_str);
+			statSlot(M.L(HeroStat.class, "turns"), String.format(Locale.ROOT, "%.2f", Statistics.turnsPassed));
 			int t_all_sec = Math.round(Statistics.real_seconds);
 			int t_hour = t_all_sec / 3600;
 			int t_minute = (t_all_sec - t_hour * 3600) / 60;
 			int t_second = t_all_sec - t_hour * 3600 - t_minute * 60;
-			statSlot(M.L(Challenges.class, "playtime"), String.format(Locale.ROOT, "%dd %dm %ds", t_hour, t_minute, t_second));
-
-//			if (Dungeon.isChallenged(Challenges.TEST_MODE)) {
-//				pos += 2;
-//				RedButton buttonItem = new RedButton(M.L(Challenges.class, "item_enter"), 8) {
-//					@Override
-//					protected void onClick() {
-//						super.onClick();
-//						GameScene.show(new WndTreasureGenerated());
-//					}
-//				};
-//				add(buttonItem);
-//				buttonItem.setRect(2, pos, WIDTH - 4, 16);
-//				buttonItem.active = true;
-//				buttonItem.alpha(1.0f);
-//				pos += buttonItem.height();
-//			}
+			statSlot(M.L(HeroStat.class, "playtime"), String.format(Locale.ROOT, "%dd %dm %ds", t_hour, t_minute, t_second));
 		}
 
 		private void initializeIconLayout() {
@@ -309,10 +288,12 @@ public class WndHero extends WndTabbed {
 			statSlot(Icons.ABILITY_HP, Messages.get(this, "health"), healthValue, 0, true);
 
 			Hunger hunger = Dungeon.hero.buff(Hunger.class);
-			int satiety = 450 - hunger.hunger();
-			String hungerValue = (hunger != null) ?
-					satiety + "/" + (int)Hunger.STARVING : "null";
-			statSlot(Icons.ABILITY_HUNGER, M.L(Dict.HeroStat.class, "hunger"), hungerValue, 0, false);
+			String hungerValue = M.L(HeroStat.class, "hunger_none");
+			if (hunger != null) {
+				int satiety = (int)Hunger.STARVING - hunger.hunger();
+				hungerValue = satiety + "/" + (int)Hunger.STARVING;
+			}
+			statSlot(Icons.ABILITY_HUNGER, M.L(HeroStat.class, "hunger"), hungerValue, 0, false);
 			statSlot(Icons.ABILITY_EXP, Messages.get(this, "exp"), hero.exp + "/" + hero.maxExp(), WIDTH / 2f, true);
 
 			pos += 3;
@@ -325,9 +306,9 @@ public class WndHero extends WndTabbed {
 			int t_minute = (t_all_sec % 3600) / 60;
 			int t_second = t_all_sec % 60;
 			String playtime = String.format(Locale.ENGLISH, "%dh %dm %ds", t_hour, t_minute, t_second);
-			statSlot(Icons.ABILITY_TIMES, M.L(Dict.HeroStat.class, "playtime"), playtime, 0, false);
+			statSlot(Icons.ABILITY_TIMES, M.L(HeroStat.class, "playtime"), playtime, 0, false);
 
-			statSlot(Icons.ABILITY_TURNS, M.L(Dict.HeroStat.class, "turns"),
+			statSlot(Icons.ABILITY_TURNS, M.L(HeroStat.class, "turns"),
 					String.format(Locale.ENGLISH, "%.2f", Statistics.turnsPassed), WIDTH / 2f, true);
 
 			pos += 3;
@@ -346,22 +327,6 @@ public class WndHero extends WndTabbed {
 			} else {
 				statSlot(Icons.ABILITY_SEED, Messages.get(this, "dungeon_seed"), DungeonSeed.convertToCode(Dungeon.seed), 0, true);
 			}
-
-//			if (Dungeon.isChallenged(Challenges.TEST_MODE)) {
-//				pos -= 3;
-//				RedButton buttonItem = new RedButton(M.L(Challenges.class, "item_enter"), 8) {
-//					@Override
-//					protected void onClick() {
-//						super.onClick();
-//						GameScene.show(new WndTreasureGenerated());
-//					}
-//				};
-//				add(buttonItem);
-//				buttonItem.setRect(2, pos, WIDTH - 4, 16);
-//				buttonItem.active = true;
-//				buttonItem.alpha(1.0f);
-//				pos += buttonItem.height();
-//			}
 		}
 
 		// 第一种文本布局的statSlot方法
@@ -413,90 +378,6 @@ public class WndHero extends WndTabbed {
 
 		public float height() {
 			return pos;
-		}
-
-		private class WndTreasureGenerated extends Window{
-			private static final int WIDTH = 120;
-			private static final int HEIGHT = 144;
-
-			public WndTreasureGenerated(){
-				super();
-				resize(WIDTH, HEIGHT);
-				ScrollPane pane = new ScrollPane(new Component());
-				Component content = pane.content();
-				this.add(pane);
-				pane.setRect(0,0,WIDTH, HEIGHT);
-
-				GameTracker gmt = hero.buff(GameTracker.class);
-				if(gmt != null){
-					String allInfo = gmt.itemInfo();
-					String[] result = allInfo.split("\n");
-					float pos = 2;
-					for(String info: result){
-						if(info.contains("dungeon_depth")){
-							pos += 4;
-							// 处理深度文本，使用默认值以防本地化键不存在
-							String depthTextStr = info.replace("dungeon_depth: ", "Depth: ");
-							try {
-								depthTextStr = info.replace("dungeon_depth: ", M.L(HeroStat.class, "item_wnd_depth"));
-							} catch (Exception e) {
-								// 如果本地化失败，使用默认值
-							}
-							RenderedTextBlock depthText = PixelScene.renderTextBlock(depthTextStr, 8);
-							depthText.maxWidth(WIDTH);
-							depthText.hardlight(0xFFFF00);
-							content.add(depthText);
-							depthText.setPos(0, pos);
-							pos += 8;
-						}else{
-							pos += 1;
-							// 处理物品文本，使用默认值以防本地化键不存在
-							String processedInfo = info;
-							try {
-								processedInfo = info.replace("MIMIC_HOLD", M.L(HeroStat.class, "item_wnd_mimic"));
-							} catch (Exception e) {
-								processedInfo = info.replace("MIMIC_HOLD", "Mimic Hold");
-							}
-
-							try {
-								processedInfo = processedInfo.replace("QUEST_REWARD", M.L(HeroStat.class, "item_wnd_reward"));
-							} catch (Exception e) {
-								processedInfo = processedInfo.replace("QUEST_REWARD", "Quest Reward");
-							}
-
-							try {
-								processedInfo = processedInfo.replace("CURSED", M.L(HeroStat.class, "item_wnd_cursed"));
-							} catch (Exception e) {
-								processedInfo = processedInfo.replace("CURSED", "Cursed");
-							}
-							RenderedTextBlock itemText = PixelScene.renderTextBlock(processedInfo, 6);
-							itemText.maxWidth(WIDTH);
-							content.add(itemText);
-							itemText.setPos(0, pos);
-							pos += 6;
-							String level = Pattern.compile("[^0-9]").matcher(processedInfo).replaceAll("").trim();
-							try{
-								int lvl = Integer.parseInt(level);
-								if(lvl == 1){
-									itemText.hardlight(0x57FAFF);
-								}else if(lvl == 2){
-									itemText.hardlight(0xA000A0);
-								}else if(lvl == 3){
-									itemText.hardlight(0xFFB700);
-								}else if(lvl >= 4) {
-									itemText.hardlight(Window.Pink_COLOR);
-								}
-							}catch (Exception e){
-
-							}
-
-
-						}
-					}
-					content.setSize(WIDTH, pos + 2);
-				}
-				pane.scrollTo(0, 0);
-			}
 		}
 	}
 
