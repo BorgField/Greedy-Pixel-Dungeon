@@ -33,6 +33,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Degrade;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
+import com.shatteredpixel.shatteredpixeldungeon.events.ItemPickupEvent;
+import com.shatteredpixel.shatteredpixeldungeon.events.EventManager;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
@@ -105,7 +107,8 @@ public class Item implements Bundlable {
 	public int customNoteID = -1;
 	
 	// 物品标签系统 (使用 EnumSet 存储)
-	private EnumSet<ItemTag> tags;
+	// protected: MeleeWeapon 覆写查询方法时需要访问
+	protected EnumSet<ItemTag> tags;
 	
 	public static final Comparator<Item> itemComparator = new Comparator<Item>() {
 		@Override
@@ -136,8 +139,10 @@ public class Item implements Bundlable {
 			Sample.INSTANCE.play( Assets.Sounds.ITEM );
 			hero.spendAndNext( TIME_TO_PICK_UP );
 			
-			// 触发套装检测（背包变化）
-			com.shatteredpixel.shatteredpixeldungeon.items.sets.EquipmentSet.onBackpackChanged(hero, this);
+			// 触发词条效果（拾取时机）
+			com.shatteredpixel.shatteredpixeldungeon.items.tags.TagEffectRegistry.triggerAll(this, hero, com.shatteredpixel.shatteredpixeldungeon.items.tags.TagTrigger.ON_PICKUP);
+			// 发布物品拾取事件
+			EventManager.emit(new ItemPickupEvent(hero, this));
 			
 			return true;
 			
@@ -152,8 +157,10 @@ public class Item implements Bundlable {
 		Item droppedItem = detachAll(hero.belongings.backpack);
 		Dungeon.level.drop(droppedItem, pos).sprite.drop(pos);
 		
-		// 触发套装检测（背包变化）
-		com.shatteredpixel.shatteredpixeldungeon.items.sets.EquipmentSet.onBackpackChanged(hero, droppedItem);
+		// 触发词条效果（丢弃时机）
+		if (droppedItem != null) {
+			com.shatteredpixel.shatteredpixeldungeon.items.tags.TagEffectRegistry.triggerAll(droppedItem, hero, com.shatteredpixel.shatteredpixeldungeon.items.tags.TagTrigger.ON_DROP);
+		}
 	}
 
 	//resets an item's properties, to ensure consistency between runs
@@ -557,13 +564,16 @@ public class Item implements Bundlable {
 
 		String info = desc();
 		
-		// 在物品描述后附加可见标签
+		// 在物品描述后附加可见标签（Ⅶ...Ⅶ 为青色高亮标记，每个词条前带 # 标识）
 		List<ItemTag> visibleTags = getVisibleTags();
 		if (!visibleTags.isEmpty()) {
-			info += "\n";
-			for (ItemTag tag : visibleTags) {
-				info += "Ⅶ #"+ getTagDescription(tag) + "Ⅶ ";
+			info += "\n\n";
+			StringBuilder tagLine = new StringBuilder();
+			for (int i = 0; i < visibleTags.size(); i++) {
+				if (i > 0) ;
+				tagLine.append("Ⅶ #").append(getTagDescription(visibleTags.get(i))).append("Ⅶ ");
 			}
+			info += tagLine;
 		}
 		
 		return info;
@@ -575,9 +585,8 @@ public class Item implements Bundlable {
 	}
 
 	protected String getTagDescription(ItemTag tag) {
-		// 使用 enum 名称作为 key
-		String tagKey = "items.tag." + tag.name().toLowerCase();
-		String desc = Messages.get((Class)null, tagKey);
+		// key 即枚举的 i18nKey（items.tag.<name小写>）
+		String desc = Messages.get((Class)null, tag.getI18nKey());
 		
 		// 如果没有特定描述，使用默认格式
 		if (desc == null || (!desc.isEmpty() && desc.startsWith("!"))) {
@@ -818,9 +827,10 @@ public class Item implements Bundlable {
 	 */
 	public void addTag(ItemTag tag) {
 		if (tag == null) return;
-		getTagsSet().add(tag);
-		onTagAdded(tag);
-		updateQuickslot();
+		if (getTagsSet().add(tag)) {
+			com.shatteredpixel.shatteredpixeldungeon.items.tags.TagEffectRegistry.trigger(tag, this, curUser, com.shatteredpixel.shatteredpixeldungeon.items.tags.TagTrigger.ON_TAG_ADDED);
+			updateQuickslot();
+		}
 	}
 
 	/**
@@ -832,7 +842,7 @@ public class Item implements Bundlable {
 		boolean anyAdded = false;
 		for (ItemTag tag : tagsToAdd) {
 			if (tag != null && getTagsSet().add(tag)) {
-				onTagAdded(tag);
+				com.shatteredpixel.shatteredpixeldungeon.items.tags.TagEffectRegistry.trigger(tag, this, curUser, com.shatteredpixel.shatteredpixeldungeon.items.tags.TagTrigger.ON_TAG_ADDED);
 				anyAdded = true;
 			}
 		}
@@ -851,7 +861,7 @@ public class Item implements Bundlable {
 		if (tags == null) return false;
 		boolean removed = tags.remove(tag);
 		if (removed) {
-			onTagRemoved(tag);
+			com.shatteredpixel.shatteredpixeldungeon.items.tags.TagEffectRegistry.trigger(tag, this, curUser, com.shatteredpixel.shatteredpixeldungeon.items.tags.TagTrigger.ON_TAG_REMOVED);
 			updateQuickslot();
 		}
 		return removed;
@@ -924,23 +934,6 @@ public class Item implements Bundlable {
 			tags.clear();
 		}
 		updateQuickslot();
-	}
-
-	/**
-	 * 当添加标签时自动调用。重写此方法以实现标签效果。
-	 * @param tag 被添加的标签
-	 */
-	protected void onTagAdded(ItemTag tag) {
-		// 子类可以重写此方法来处理特定标签效果
-	}
-
-	/**
-	 * 当移除标签时自动调用。重写此方法以清理标签效果。
-	 * @param tag 被移除的标签
-	 */
-	protected void onTagRemoved(ItemTag tag) {
-		// 基础实现: 处理通用状态标签的移除
-		// 子类可以重写此方法来清理特定标签的效果
 	}
 
 	// ==================== 标签系统 ====================

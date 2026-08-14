@@ -46,8 +46,7 @@ public class Crossbow extends MeleeWeapon {
 		
 		tier = 4;
 		handedType = HandedType.DUAL_PURPOSE;
-		addTags(ItemTag.BOW_SYSTEM,
-				ItemTag.DUALHAND);
+		addTags(ItemTag.BOW_SYSTEM);
 	}
 
 	@Override

@@ -51,8 +51,7 @@ public class Dagger extends MeleeWeapon {
 		tier = 1;
 		
 		bones = false;
-		addTags(ItemTag.DAGGER_SYSTEM,
-				ItemTag.ONEHAND);
+		addTags(ItemTag.DAGGER_SYSTEM);
 	}
 
 	@Override

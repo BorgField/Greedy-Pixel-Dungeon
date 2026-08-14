@@ -25,6 +25,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.events.EquipmentChangedEvent;
+import com.shatteredpixel.shatteredpixeldungeon.events.EventManager;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -164,8 +166,8 @@ public abstract class KindofMisc extends EquipableItem {
 
 			hero.spendAndNext( timeToEquip(hero) );
 			
-			// 触发套装检测
-			com.shatteredpixel.shatteredpixeldungeon.items.sets.EquipmentSet.onEquipmentChanged(hero, this);
+			// 触发装备变化事件
+			EventManager.emit(new EquipmentChangedEvent(hero, this, true));
 			
 			return true;
 
@@ -185,8 +187,8 @@ public abstract class KindofMisc extends EquipableItem {
 				hero.belongings.ring = null;
 			}
 			
-			// 触发套装检测
-			com.shatteredpixel.shatteredpixeldungeon.items.sets.EquipmentSet.onEquipmentChanged(hero, this);
+			// 触发装备变化事件
+			EventManager.emit(new EquipmentChangedEvent(hero, this, false));
 
 			return true;
 

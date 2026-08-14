@@ -47,7 +47,6 @@ public class RunicBlade extends MeleeWeapon {
 		tier = 4;
 		handedType = HandedType.DUAL_PURPOSE;
 		addTags(ItemTag.SPECIAL_SYSTEM,
-				ItemTag.DUALHAND,
 				ItemTag.MAGIC);
 	}
 

@@ -48,8 +48,7 @@ public class Flail extends MeleeWeapon {
 		ACC = 0.8f; //0.8x accuracy
 		//also cannot surprise attack, see Hero.canSurpriseAttack
 		handedType = HandedType.DUAL_PURPOSE;
-		addTags(ItemTag.SPECIAL_SYSTEM,
-				ItemTag.DUALHAND);
+		addTags(ItemTag.SPECIAL_SYSTEM);
 	}
 
 	@Override

@@ -37,8 +37,7 @@ public class BattleAxe extends MeleeWeapon {
 		tier = 4;
 		ACC = 1.24f; //24% boost to accuracy
 		handedType = HandedType.DUAL_PURPOSE;
-		addTags(ItemTag.AXE_SYSTEM,
-				ItemTag.DUALHAND);
+		addTags(ItemTag.AXE_SYSTEM);
 	}
 
 	@Override

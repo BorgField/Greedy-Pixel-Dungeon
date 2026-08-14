@@ -59,6 +59,8 @@ import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Bundle;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
 
 public class MeleeWeapon extends Weapon {
 
@@ -74,6 +76,78 @@ public class MeleeWeapon extends Weapon {
 
 	public boolean isTwoHanded() {
 		return handedType == HandedType.TWO_HANDED;
+	}
+
+	// ==================== 握持标签派生 ====================
+	// 握持信息唯一来源于 handedType，握持标签由以下查询方法动态派生，
+	// 各武器类不应再手动 addTag(ONEHAND/TWOHAND/DUALHAND/OFFHAND)
+
+	public ItemTag derivedHandTag() {
+		switch (handedType) {
+			case TWO_HANDED: return ItemTag.TWOHAND;
+			case DUAL_PURPOSE: return ItemTag.DUALHAND;
+			case OFF_HAND: return ItemTag.OFFHAND;
+			case ONE_HANDED:
+			default: return ItemTag.ONEHAND;
+		}
+	}
+
+	@Override
+	public boolean hasTag(ItemTag tag) {
+		if (ItemTag.HAND_TAGS.contains(tag)) {
+			return derivedHandTag() == tag;
+		}
+		return super.hasTag(tag);
+	}
+
+	@Override
+	public boolean hasAnyTag(ItemTag... tagsToCheck) {
+		for (ItemTag tag : tagsToCheck) {
+			if (hasTag(tag)) return true;
+		}
+		return false;
+	}
+
+	@Override
+	public boolean hasAllTags(ItemTag... tagsToCheck) {
+		for (ItemTag tag : tagsToCheck) {
+			if (!hasTag(tag)) return false;
+		}
+		return true;
+	}
+
+	@Override
+	public List<ItemTag> getVisibleTags() {
+		List<ItemTag> visible = new ArrayList<>();
+		if (tags != null) {
+			for (ItemTag tag : tags) {
+				if (tag.isVisible() && !ItemTag.HAND_TAGS.contains(tag)) {
+					visible.add(tag);
+				}
+			}
+		}
+		ItemTag handTag = derivedHandTag();
+		if (handTag != null && handTag.isVisible() && !visible.contains(handTag)) {
+			visible.add(handTag);
+		}
+		return visible;
+	}
+
+	@Override
+	public EnumSet<ItemTag> getAllTags() {
+		EnumSet<ItemTag> all = EnumSet.noneOf(ItemTag.class);
+		if (tags != null) {
+			for (ItemTag tag : tags) {
+				if (!ItemTag.HAND_TAGS.contains(tag)) {
+					all.add(tag);
+				}
+			}
+		}
+		ItemTag handTag = derivedHandTag();
+		if (handTag != null) {
+			all.add(handTag);
+		}
+		return all;
 	}
 
 	@Override

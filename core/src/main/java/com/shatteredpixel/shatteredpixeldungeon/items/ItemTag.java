@@ -23,128 +23,101 @@ package com.shatteredpixel.shatteredpixeldungeon.items;
 
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 
+import java.util.Collections;
 import java.util.EnumSet;
+import java.util.Set;
 
 /**
  * 物品标签枚举 - 用于标记物品的特性
- * 
+ *
+ * 标签是"词条"的载体：
+ * - 静态特性（类别/握持等）由各物品在构造时 addTag 声明
+ * - 运行时效果通过 {@link com.shatteredpixel.shatteredpixeldungeon.items.tags.TagEffectRegistry}
+ *   绑定到标签上，在装备/卸下/拾取/丢弃等时机触发
+ *
  * 使用示例:
  * - item.hasTag(ItemTag.SWORD_SYSTEM)  // 检查是否有标签
- * - item.addTag(ItemTag.CURSED)         // 添加标签
- * - item.removeTag(ItemTag.BROKEN)      // 移除标签
+ * - item.addTag(ItemTag.WEAPON_SYSTEM) // 添加标签
+ * - item.removeTag(ItemTag.WEAPON_SYSTEM) // 移除标签
+ *
+ * 注意：i18n key 统一为 "items.tag.<name小写>"（见 items_zh.properties），
+ * 新增标签时必须同步补充对应翻译，否则会回退到 items.tag.default。
  */
 public enum ItemTag {
-	
+
 	// ==================== 武器类型标签 ====================
-	SWORD_SYSTEM("tag.sword_system"),
-	DAGGER_SYSTEM("tag.dagger_system"),
-	AXE_SYSTEM("tag.axe_system"),
-	BLUNT_SYSTEM("tag.blunt_system"),
-	SPEAR_SYSTEM("tag.spear_system"),
-	UNARMED_SYSTEM("tag.unarmed_system"),
-	SHIELD_SYSTEM("tag.shield_system"),
-	BOW_SYSTEM("tag.bow_system"),
-	SPECIAL_SYSTEM("tag.special_system"),
+	SWORD_SYSTEM("items.tag.sword_system"),
+	DAGGER_SYSTEM("items.tag.dagger_system"),
+	AXE_SYSTEM("items.tag.axe_system"),
+	BLUNT_SYSTEM("items.tag.blunt_system"),
+	SPEAR_SYSTEM("items.tag.spear_system"),
+	UNARMED_SYSTEM("items.tag.unarmed_system"),
+	SHIELD_SYSTEM("items.tag.shield_system"),
+	BOW_SYSTEM("items.tag.bow_system"),
+	SCYTHE_SYSTEM("items.tag.scythe_system"),
+	SPECIAL_SYSTEM("items.tag.special_system"),
 
-	
 	// ==================== 物品大类标签 ====================
-	WEAPON_SYSTEM("tag.weapon_system"),
-	WANDS_SYSTEM("tag.wands_system"),
-	ARMOR_SYSTEM("tag.armor_system"),
-	RING_SYSTEM("tag.ring_system"),
-	ARTIFACT_SYSTEM("tag.artifact_system"),
-	MISSILE_WEAPON("tag.missile_weapon"),
+	WEAPON_SYSTEM("items.tag.weapon_system"),
+	WANDS_SYSTEM("items.tag.wands_system"),
 
-	
-	// ==================== 消耗品类型标签 ====================
-	FOOD("tag.food"),
-	BOMBS("tag.bombs"),
-	POTIONS("tag.potions"),
-	SCROLLS("tag.scrolls"),
-	STONES("tag.stones"),
-	CONSUMABLE("tag.consumable"),
-	MISC("tag.misc"),
-	TOOLS("tag.tools"),
-	
-	// ==================== 材质标签 ====================
-	IRON("tag.iron"),
-	STEEL("tag.steel"),
-	CRYSTAL("tag.crystal"),
-	WOODEN("tag.wooden"),
-	
-	// ==================== 状态标签 (高优先级) ====================
-	CURSED("tag.cursed"),
-	BLESSED("tag.blessed"),
-	BROKEN("tag.broken"),
-	ENCHANTED("tag.enchanted"),
-	GLOWING("tag.glowing"),
+	// ==================== 词条标签 (标注在饰品/装备上, 驱动查询式效果) ====================
+	AFFIX_BLADE_MASTERY("items.tag.affix_blade_mastery"),
 
-	// ==================== 武器双持类型标签 ====================
-	ONEHAND("tag.onehand", true),
-	TWOHAND("tag.twohanded", true),
-	DUALHAND("tag.dualhand", true),
-	OFFHAND("tag.offhand", true),
+	// ==================== 武器握持标签（由 MeleeWeapon.handedType 派生，勿手动 addTag） ====================
+	ONEHAND("items.tag.onehand"),
+	TWOHAND("items.tag.twohand"),
+	DUALHAND("items.tag.dualhand"),
+	OFFHAND("items.tag.offhand"),
 
-	
 	// ==================== 隐藏标签 (内部逻辑用) ====================
-	FRAGILE("tag.fragile", false),
-	MELEE("tag.melee", false),
-	RANGED("tag.ranged", false),
-	MAGIC("tag.magic", false);
-	
+	MELEE("items.tag.melee", false),
+	MAGIC("items.tag.magic", false);
+
 	// ==================== 字段 ====================
-	private final String i18nKey;    // 国际化键值
+	private final String i18nKey;    // 国际化键值（完整 key，含 "items." 前缀）
 	private final boolean visible;   // 是否对玩家可见
-	
+
 	// ==================== 构造函数 ====================
 	ItemTag(String i18nKey) {
 		this(i18nKey, true);
 	}
-	
+
 	ItemTag(String i18nKey, boolean visible) {
 		this.i18nKey = i18nKey;
 		this.visible = visible;
 	}
-	
+
 	// ==================== 方法 ====================
-	
+
 	/**
 	 * 获取显示名称(自动根据当前语言环境返回翻译)
 	 */
 	public String getDisplayName() {
 		return Messages.get((Class<?>)null, i18nKey);
 	}
-	
+
+	/**
+	 * 获取国际化键值（完整 key，如 "items.tag.sword_system"）
+	 */
+	public String getI18nKey() {
+		return i18nKey;
+	}
+
 	/**
 	 * 是否对玩家可见
 	 */
 	public boolean isVisible() {
 		return visible;
 	}
-	
+
+	// ==================== 握持标签集合 ====================
+
 	/**
-	 * 获取所有可见标签
+	 * 全部握持标签。
+	 * 握持信息只应来源于 MeleeWeapon.handedType，
+	 * 这些标签由 MeleeWeapon 的查询方法动态派生，各武器类不应手动 addTag。
 	 */
-	public static EnumSet<ItemTag> getAllVisibleTags() {
-		EnumSet<ItemTag> visible = EnumSet.noneOf(ItemTag.class);
-		for (ItemTag tag : values()) {
-			if (tag.isVisible()) {
-				visible.add(tag);
-			}
-		}
-		return visible;
-	}
-	
-	/**
-	 * 获取所有隐藏标签
-	 */
-	public static EnumSet<ItemTag> getAllHiddenTags() {
-		EnumSet<ItemTag> hidden = EnumSet.noneOf(ItemTag.class);
-		for (ItemTag tag : values()) {
-			if (!tag.isVisible()) {
-				hidden.add(tag);
-			}
-		}
-		return hidden;
-	}
+	public static final Set<ItemTag> HAND_TAGS = Collections.unmodifiableSet(
+			EnumSet.of(ONEHAND, TWOHAND, DUALHAND, OFFHAND));
 }

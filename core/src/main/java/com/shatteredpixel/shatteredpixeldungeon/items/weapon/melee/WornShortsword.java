@@ -38,9 +38,7 @@ public class WornShortsword extends MeleeWeapon {
 		tier = 1;
 		
 		bones = false;
-		addTags(ItemTag.ONEHAND,
-				ItemTag.IRON,
-				ItemTag.SWORD_SYSTEM);
+		addTags(ItemTag.SWORD_SYSTEM);
 	}
 
 	@Override

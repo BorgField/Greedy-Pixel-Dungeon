@@ -98,7 +98,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap.Type;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.ItemTag;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.tags.TagEffectRegistry;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor;
@@ -692,6 +694,15 @@ public class Hero extends Char {
 			dmg = wep.damageRoll( this );
 
 			if (!(wep instanceof MissileWeapon)) dmg += RingOfForce.armedDamageBonus(this);
+
+			// 词条效果（查询式）：装备的饰品带"刀剑枪斧镰刀精通"词条时，
+			// 使用刀/剑/枪/斧/镰刀类武器攻击力+25%（跟随当前攻击武器，双持换手自动正确）
+			if (TagEffectRegistry.hasEquippedItem(this, ItemTag.AFFIX_BLADE_MASTERY)
+					&& (wep.hasTag(ItemTag.DAGGER_SYSTEM) || wep.hasTag(ItemTag.SWORD_SYSTEM)
+					|| wep.hasTag(ItemTag.SPEAR_SYSTEM) || wep.hasTag(ItemTag.AXE_SYSTEM)
+					|| wep.hasTag(ItemTag.SCYTHE_SYSTEM))) {
+				dmg = Math.round(dmg * 1.25f);
+			}
 		} else {
 			dmg = RingOfForce.damageRoll(this);
 			if (RingOfForce.unarmedGetsWeaponAugment(this)){

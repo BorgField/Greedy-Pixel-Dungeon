@@ -36,8 +36,7 @@ public class Katana extends MeleeWeapon {
 		hitSoundPitch = 1.1f;
 
 		tier = 4;
-		addTags(ItemTag.SWORD_SYSTEM,
-				ItemTag.ONEHAND);
+		addTags(ItemTag.SWORD_SYSTEM);
 	}
 
 	@Override

@@ -46,8 +46,7 @@ public class Sickle extends MeleeWeapon {
 
 		tier = 2;
 		ACC = 0.68f; //32% penalty to accuracy
-		addTags(ItemTag.SPECIAL_SYSTEM,
-				ItemTag.ONEHAND);
+		addTags(ItemTag.SCYTHE_SYSTEM);
 	}
 
 	@Override

@@ -49,8 +49,7 @@ public class Sai extends MeleeWeapon {
 		tier = 3;
 		DLY = 0.5f; //2x speed
 		handedType = HandedType.TWO_HANDED;
-		addTags(ItemTag.UNARMED_SYSTEM,
-				ItemTag.TWOHAND);
+		addTags(ItemTag.UNARMED_SYSTEM);
 	}
 
 	@Override

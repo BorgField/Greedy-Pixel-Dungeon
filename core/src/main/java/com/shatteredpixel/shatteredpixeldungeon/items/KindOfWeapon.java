@@ -32,6 +32,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.events.EquipmentChangedEvent;
+import com.shatteredpixel.shatteredpixeldungeon.events.EventManager;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ShivaBangle;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -39,7 +41,6 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
-import com.shatteredpixel.shatteredpixeldungeon.items.sets.EquipmentSet;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.BArray;
 import com.watabou.utils.PathFinder;
@@ -395,10 +396,10 @@ abstract public class KindOfWeapon extends EquipableItem {
                 isSwiftEquipping = false;
             }
             
-            // 触发套装检测(优化版本:传入变化的物品)
-            EquipmentSet.onEquipmentChanged(hero, this);
-            
-            return true;
+			// 触发装备变化事件
+			EventManager.emit(new EquipmentChangedEvent(hero, this, true));
+			
+			return true;
         } else {
             isSwiftEquipping = false;
             collect(hero.belongings.backpack);
@@ -425,10 +426,10 @@ abstract public class KindOfWeapon extends EquipableItem {
         WeaponSlot slot = findEquippedSlot(hero);
         if (slot == null) return false;
         setWeaponInSlot(hero, slot, null);
-        if (super.doUnequip(hero, collect, single)) {
-            // 触发套装检测(优化版本:传入变化的物品)
-            EquipmentSet.onEquipmentChanged(hero, this);
-            return true;
+		if (super.doUnequip(hero, collect, single)) {
+			// 触发装备变化事件
+			EventManager.emit(new EquipmentChangedEvent(hero, this, false));
+			return true;
         } else {
             setWeaponInSlot(hero, slot, this);
             return false;

@@ -43,8 +43,7 @@ public class RoundShield extends MeleeWeapon {
 
 		tier = 3;
 
-		addTags(ItemTag.SHIELD_SYSTEM,
-				ItemTag.ONEHAND);
+		addTags(ItemTag.SHIELD_SYSTEM);
 	}
 
 	@Override
