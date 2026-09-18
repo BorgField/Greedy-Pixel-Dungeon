@@ -26,3 +26,4 @@ google-services.json
 .cursor/
 AGENTS.md
 docs/Agent-*.md
+.workbuddy/
