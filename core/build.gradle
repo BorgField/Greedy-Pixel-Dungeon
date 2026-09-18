@@ -13,7 +13,4 @@ dependencies {
     annotationProcessor project(':event-processor')
 
     implementation 'cat.ereza:customactivityoncrash:2.2.0'
-
-    // 海克斯强化系统：JSON 数据解析（与 SPD-classes 中 Bundle 使用的版本一致）
-    implementation "org.json:json:20170516"
 }

@@ -293,8 +293,6 @@ public class Dungeon {
 		Badges.reset();
 		
 		GamesInProgress.selectedClass.initHero( hero );
-
-		com.shatteredpixel.shatteredpixeldungeon.hexsystem.HexSystemManager.getInstance().reset();
 	}
 
 	public static boolean isChallenged( int mask ) {
@@ -705,8 +703,6 @@ public class Dungeon {
 			Badges.saveLocal( badges );
 			bundle.put( BADGES, badges );
 
-			com.shatteredpixel.shatteredpixeldungeon.hexsystem.HexSystemManager.getInstance().saveToBundle( bundle );
-
 			FileUtils.bundleToFile( GamesInProgress.gameFile(save), bundle);
 			
 		} catch (IOException e) {
@@ -840,8 +836,6 @@ public class Dungeon {
 
 		Statistics.restoreFromBundle( bundle );
 		Generator.restoreFromBundle( bundle );
-
-		com.shatteredpixel.shatteredpixeldungeon.hexsystem.HexSystemManager.getInstance().restoreFromBundle( bundle );
 
 	}
 	
