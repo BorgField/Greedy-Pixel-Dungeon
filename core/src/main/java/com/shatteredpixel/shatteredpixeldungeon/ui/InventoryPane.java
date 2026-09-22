@@ -49,6 +49,7 @@ import com.watabou.input.KeyEvent;
 import com.watabou.input.PointerEvent;
 import com.watabou.noosa.BitmapText;
 import com.watabou.noosa.ColorBlock;
+import com.watabou.noosa.Game;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.NinePatch;
 import com.watabou.noosa.PointerArea;
@@ -115,7 +116,28 @@ public class InventoryPane extends Component {
 	public synchronized void destroy() {
 		KeyEvent.removeKeyListener(keyBlocker);
 		super.destroy();
-		if (instance == this) instance = null;
+		cleanup();
+	}
+
+	/**
+	 * Releases the static references and collections this pane holds. Without this the
+	 * destroyed pane stays reachable through its statics, and the targeting crosshairs
+	 * (plus the textures they hold) are never released.
+	 */
+	private void cleanup() {
+		if (instance == this) {
+			instance = null;
+			crossB = null;
+			crossM = null;
+			targetingSlot = null;
+			lastTarget = null;
+			//cancelTargeting() dereferences crossB/crossM, so make sure it stays dormant
+			targeting = false;
+		}
+		//only clear rather than null these, so late layout()/update() calls can't NPE
+		if (equipped != null) equipped.clear();
+		if (bagItems != null) bagItems.clear();
+		if (bags != null) bags.clear();
 	}
 
 	@Override
@@ -309,34 +331,56 @@ public class InventoryPane extends Component {
 			bag.alpha( value );
 		}
 
-//     // 翻页按钮透明度
-//     pageCycleBtn.alpha(value);
+		// 翻页按钮透明度，否则面板淡出时它仍保持不透明
+		pageCycleBtn.alpha(value);
 	}
 
 	public static void refresh(){
 		if (instance != null) instance.updateInventory();
 	}
 
+	//guards against updateInventory() being re-entered, e.g. a refresh triggered from
+	//inside the layout pass
+	private boolean isUpdating = false;
+
 	public void updateInventory(){
-		// 设置选择器状态
-		setupSelectorState();
+		if (isUpdating) return;
+		isUpdating = true;
+		try {
+			// 设置选择器状态
+			setupSelectorState();
 
-		// 更新装备槽位
-		updateEquippedItems();
+			// 更新装备槽位
+			updateEquippedItems();
 
-		// 更新背包物品
-		updateBagItems();
+			// 更新背包物品
+			updateBagItems();
 
-		// 更新界面提示
-		updatePrompts();
+			// 更新界面提示
+			updatePrompts();
 
-		// 更新背包按钮和分页
-		updateBagButtonsAndPagination();
+			// 更新背包按钮和分页
+			updateBagButtonsAndPagination();
 
-		// 更新所有元素的启用状态
-		updateElementStates();
+			// 更新所有元素的启用状态
+			updateElementStates();
 
-		layout();
+			layout();
+		} catch (Exception e) {
+			//keep the pane usable rather than leaving it half-updated
+			resetToDefaultState();
+		} finally {
+			isUpdating = false;
+		}
+	}
+
+	/**
+	 * Puts the pane back into a neutral, always-valid state after a failed update.
+	 */
+	private void resetToDefaultState() {
+		lastBag = Dungeon.hero.belongings.backpack;
+		currentPage = 0;
+		selector = null;
 	}
 
 	//设置选择器状态
@@ -468,11 +512,15 @@ public class InventoryPane extends Component {
 		for (BagButton b : bags) {
 			b.enable(lastEnabled);
 		}
+		//the page cycle button needs refreshing too, otherwise it keeps looking
+		//clickable while the pane as a whole is disabled
+		pageCycleBtn.enable(lastEnabled);
 
 		goldTxt.alpha(lastEnabled ? 1f : 0.3f);
 		gold.alpha(lastEnabled ? 1f : 0.3f);
 		energyTxt.alpha(lastEnabled ? 1f : 0.3f);
 		energy.alpha(lastEnabled ? 1f : 0.3f);
+		pageCycleBtn.alpha(lastEnabled ? 1f : 0.3f);
 	}
 
 	private void updatePageButton(int totalPages) {
@@ -486,10 +534,10 @@ public class InventoryPane extends Component {
 			pageCycleBtn.enable(lastEnabled);
 			pageCycleBtn.alpha(lastEnabled ? 1f : 0.3f);
 
-//			// 更新页码指示器
-//			pageIndicator.text((currentPage + 1) + "/" + totalPages);
-//			pageIndicator.measure();
-//			pageIndicator.alpha(lastEnabled ? 1f : 0.3f);
+			// 更新页码指示器，让玩家知道当前位于第几页
+			pageIndicator.text((currentPage + 1) + "/" + totalPages);
+			pageIndicator.measure();
+			pageIndicator.alpha(lastEnabled ? 1f : 0.3f);
 		} else {
 			// 只有一页时不显示页码
 			pageIndicator.text("");
@@ -558,8 +606,15 @@ public class InventoryPane extends Component {
 	public synchronized void update() {
 		super.update();
 
-		if (lastEnabled != (Dungeon.hero.ready || !Dungeon.hero.isAlive())) {
-			lastEnabled = (Dungeon.hero.ready || !Dungeon.hero.isAlive());
+		//also disable while a popup window is open, otherwise clicks fall through to the pane
+		boolean hasWindows = false;
+		if (Game.scene() instanceof PixelScene){
+			hasWindows = ((PixelScene) Game.scene()).hasOpenWindows();
+		}
+		boolean shouldEnable = (Dungeon.hero.ready || !Dungeon.hero.isAlive()) && !hasWindows;
+
+		if (lastEnabled != shouldEnable) {
+			lastEnabled = shouldEnable;
 
 			boolean lostInvent = Dungeon.hero.belongings.lostInventory();
 			for (InventorySlot b : equipped){

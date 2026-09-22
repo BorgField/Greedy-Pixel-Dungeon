@@ -90,6 +90,21 @@ public class PixelScene extends Scene {
 
 	private Signal.Listener<KeyEvent> fullscreenListener;
 
+	/**
+	 * True if any window is currently open on top of this scene. Used by HUD elements
+	 * (e.g. the inventory pane) to stop clicks falling through to them while a window
+	 * is covering the screen.
+	 */
+	public boolean hasOpenWindows(){
+		if (members == null) return false;
+		for (Gizmo g : members.toArray(new Gizmo[0])){
+			if (g instanceof Window && g.alive && g.visible){
+				return true;
+			}
+		}
+		return false;
+	}
+
 	@Override
 	public void create() {
 
