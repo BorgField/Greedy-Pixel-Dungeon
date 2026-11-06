@@ -1,24 +1,23 @@
 package com.shatteredpixel.shatteredpixeldungeon.events;
 
-import java.lang.reflect.Method;
-
 /**
- * Subscriber wrapper class.
- * Stores subscriber method metadata.
+ * 订阅者包装类。
+ * 保存派发用的处理器、优先级与所属类（用于按类反注册）。
  */
 class Subscriber {
-    private final Method method;
+
+    private final EventHandler handler;
     private final int priority;
     private final Class<?> ownerClass;
 
-    public Subscriber(Method method, int priority, Class<?> ownerClass) {
-        this.method = method;
+    public Subscriber(EventHandler handler, int priority, Class<?> ownerClass) {
+        this.handler = handler;
         this.priority = priority;
         this.ownerClass = ownerClass;
     }
 
-    public Method getMethod() {
-        return method;
+    public EventHandler getHandler() {
+        return handler;
     }
 
     public int getPriority() {

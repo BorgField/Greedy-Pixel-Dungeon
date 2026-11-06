@@ -63,11 +63,8 @@ configurations { natives }
 dependencies {
     implementation project(':core')
 
-    // 事件系统模块引入
-    implementation project(':event-annotations')
-    annotationProcessor project(':event-processor')
-
-    annotationProcessor 'com.google.auto.service:auto-service:1.1.1'
+    // 事件系统的注解处理器只在 :core 里运行，本模块没有 @SubscribeEvent 源码，
+    // 不需要（也不应该）再引入一份 APT 依赖。
 
 
     // We are using the natives from 1.11.0 to maintain compatibility with Android 4.0-4.3 for now

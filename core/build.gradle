@@ -7,9 +7,9 @@ dependencies {
     api project(':SPD-classes')
     implementation project(':services')
 
-    //事件系统模块引入
+    // 事件系统：注解只在编译期可见，处理器只走 annotationProcessor，
+    // 不要放进 implementation，否则 JavaPoet/auto-service 会被打进运行时 classpath
     implementation project(':event-annotations')
-    implementation project(':event-processor')
     annotationProcessor project(':event-processor')
 
     implementation 'cat.ereza:customactivityoncrash:2.2.0'

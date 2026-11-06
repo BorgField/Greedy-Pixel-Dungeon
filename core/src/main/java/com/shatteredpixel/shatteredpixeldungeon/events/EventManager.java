@@ -2,8 +2,8 @@ package com.shatteredpixel.shatteredpixeldungeon.events;
 
 import com.watabou.utils.DeviceCompat;
 
-import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +23,7 @@ public class EventManager {
 
     /**
      * Initialize the event system.
-     * Loads the compile-time generated index class.
+     * Directly calls the compile-time generated index class.
      * Should be called once during game initialization.
      */
     public static void init() {
@@ -33,55 +33,52 @@ public class EventManager {
 
         long startTime = System.currentTimeMillis();
 
-        try {
-            Class<?> indexClass = Class.forName("com.shatteredpixel.shatteredpixeldungeon.events.EventSubscriberIndex");
-            Method registerMethod = indexClass.getMethod("registerAll");
-            registerMethod.invoke(null);
-            DeviceCompat.log("EventManager", "EventSubscriberIndex loaded successfully");
-        } catch (Exception e) {
-            // This should not happen: only if you modified the EventSubscriberIndex file manually...
-            DeviceCompat.log("EventManager", "EventSubscriberIndex load failed with error: ");
-
-            e.printStackTrace();
-            DeviceCompat.log("EventManager", "Maybe the EventSubscriberIndex file is corrupted. You can compile the project again to regenerate the file. ");
-        }
+        // 直接静态调用编译期生成的索引类（见 event-processor 模块）。
+        // 这里刻意不再用 Class.forName + Method.invoke，原因有二：
+        //  1. R8 在 release 构建中会把"只有反射引用"的 registerAll 及其订阅方法当作死代码裁剪，
+        //     导致正式包的事件系统静默失效（桌面端无 R8，所以本地难以发现）；
+        //  2. 注解处理器没有运行时应当是编译错误，而不是运行时才发现订阅表为空。
+        EventSubscriberIndex.registerAll();
 
         initialized = true;
 
-        long endTime = System.currentTimeMillis();
         DeviceCompat.log("EventManager",
-            "Initialization complete - time: " + (endTime - startTime) + "ms, event types: " + subscribers.size());
+                "Initialization complete - time: " + (System.currentTimeMillis() - startTime) + "ms, event types: " + subscribers.size());
     }
 
     /**
-     * Register a subscriber (called by generated index class).
-     * Directly uses known method info, no class scanning required.
+     * Register a subscriber (called by the generated index class).
      *
-     * @param eventType       Event type
-     * @param subscriberClass Subscriber class
-     * @param methodName      Method name
-     * @param priority        Priority (higher number = executed first)
+     * @param eventType   Event type
+     * @param ownerClass  Subscriber class (used by {@link #unregister(Class)})
+     * @param handler     Handler, generated as {@code e -> Owner.method((EventType) e)}
+     * @param priority    Priority (higher number = executed first)
      */
     public static void registerSubscriber(
             Class<? extends GameEvent> eventType,
-            Class<?> subscriberClass,
-            String methodName,
+            Class<?> ownerClass,
+            EventHandler handler,
             int priority) {
 
-        try {
-            Method method = subscriberClass.getDeclaredMethod(methodName, eventType);
-            method.setAccessible(true);
-
-            Subscriber subscriber = new Subscriber(method, priority, subscriberClass);
-            subscribers.computeIfAbsent(eventType, k -> new ArrayList<>()).add(subscriber);
-
-            // Sort by priority (ascending order, emit() iterates backwards so high priority executes first)
-            List<Subscriber> list = subscribers.get(eventType);
-            list.sort(Comparator.comparingInt(Subscriber::getPriority));
-
-        } catch (NoSuchMethodException e) {
-            DeviceCompat.log("EventManager", "Subscriber method not found: " + subscriberClass.getName() + "." + methodName);
+        if (eventType == null || handler == null) {
+            return;
         }
+
+        List<Subscriber> list = subscribers.get(eventType);
+        if (list == null) {
+            list = new ArrayList<>();
+            subscribers.put(eventType, list);
+        }
+        list.add(new Subscriber(handler, priority, ownerClass));
+
+        // Sort ascending; emit() iterates backwards so high priority executes first.
+        // 用 Collections.sort 而不是 List.sort/Comparator.comparingInt，保持 API 19 兼容。
+        Collections.sort(list, new Comparator<Subscriber>() {
+            @Override
+            public int compare(Subscriber a, Subscriber b) {
+                return Integer.compare(a.getPriority(), b.getPriority());
+            }
+        });
     }
 
     /**
@@ -102,8 +99,7 @@ public class EventManager {
      * @param event Event to emit
      */
     public static void emit(GameEvent event) {
-        Class<? extends GameEvent> eventType = event.getClass();
-        List<Subscriber> subscriberList = subscribers.get(eventType);
+        List<Subscriber> subscriberList = subscribers.get(event.getClass());
 
         if (subscriberList == null || subscriberList.isEmpty()) {
             return;
@@ -111,16 +107,14 @@ public class EventManager {
 
         // Iterate backwards: list is sorted ascending, so high priority is at the end
         for (int i = subscriberList.size() - 1; i >= 0; i--) {
-            Subscriber subscriber = subscriberList.get(i);
-
             if (event.isCancelled()) {
                 break;
             }
 
             try {
-                subscriber.getMethod().invoke(null, event);
-            } catch (Exception e) {
-                DeviceCompat.log("EventManager", "Event handling error: " + e.getMessage());
+                subscriberList.get(i).getHandler().handle(event);
+            } catch (RuntimeException e) {
+                DeviceCompat.log("EventManager", "Event handling error: " + e);
                 e.printStackTrace();
             }
         }

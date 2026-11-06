@@ -33,11 +33,15 @@ public class EventSubscriberIndexGenerator {
             registerMethod.addCode("\n// $L subscriber methods\n", className);
 
             for (SubscriberInfo info : methods) {
+                // 生成 e -> Owner.method((EventType) e) 形式的 lambda：
+                // 派发走静态调用，R8 能追踪到真实调用点，不会把订阅方法当死代码裁剪。
                 registerMethod.addStatement(
-                    "EventManager.registerSubscriber($T.class, $T.class, $S, $L)",
+                    "EventManager.registerSubscriber($T.class, $T.class, e -> $T.$L(($T) e), $L)",
                     ClassName.bestGuess(info.eventTypeName),
                     ClassName.bestGuess(info.className),
+                    ClassName.bestGuess(info.className),
                     info.methodName,
+                    ClassName.bestGuess(info.eventTypeName),
                     info.priority
                 );
             }
