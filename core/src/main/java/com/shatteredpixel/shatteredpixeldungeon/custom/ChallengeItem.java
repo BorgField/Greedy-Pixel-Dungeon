@@ -1,4 +1,4 @@
-package com.shatteredpixel.shatteredpixeldungeon.custom.ch;
+package com.shatteredpixel.shatteredpixeldungeon.custom;
 
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 
