@@ -207,6 +207,11 @@ public abstract class EquipmentSet {
      * 初始化所有套装（由 Dungeon.init() 调用）
      */
     public static void initializeSets() {
+        // Dungeon.init() 会在每次新开局、以及 SeedFinder 的搜索循环里被反复调用。
+        // 旧实现每次都 new 一个套装实例，registeredSets/tagToSetsMap 只增不减，
+        // activeHeroes 还会强引用上一局（或上一次搜索）的 Hero。
+        registeredSets.clear();
+        tagToSetsMap.clear();
         registerSet(new SwordShieldSet());
     }
 }

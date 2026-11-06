@@ -45,6 +45,7 @@ public class Challenges {
 	public static final int MAX_VALUE          = (1<<19)-1;
 
 	public static final int CHALLENGE_COUNT    = 1<<9; // 对应索引0-9
+	public static final int CORE_CHALLENGE_MASK = CHALLENGE_COUNT - 1; // 只包含常规挑战的位
 
 	// 确保NAME_IDS和MASKS严格按索引顺序排列
 	public static final String[] NAME_IDS = {
@@ -90,9 +91,16 @@ public class Challenges {
 	public static int activeChallenges(){
 		int chCount = 0;
 		for (long ch : Challenges.MASKS){
-			if ((Dungeon.challenges & ch) != 0 && ch <= CHALLENGE_COUNT) chCount++;
+			// 旧实现用 ch <= CHALLENGE_COUNT(512) 判断"是否常规挑战"，
+			// 只是因为前 9 位最大为 256 而恰好成立；一旦 bit 9 新增挑战就会算错。
+			if ((Dungeon.challenges & ch) != 0 && isCoreChallenge(ch)) chCount++;
 		}
 		return chCount;
+	}
+
+	/** 是否为计入挑战数的常规挑战（bit 0-8）。 */
+	public static boolean isCoreChallenge(long mask){
+		return (mask & CORE_CHALLENGE_MASK) != 0;
 	}
 
 }

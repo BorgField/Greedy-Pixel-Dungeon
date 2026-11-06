@@ -21,13 +21,9 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
 
-import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
-import com.shatteredpixel.shatteredpixeldungeon.events.SubscribeEvent;
-import com.shatteredpixel.shatteredpixeldungeon.events.TurnEndEvent;
-import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
-import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
+
+
 
 /**
  * 双持武器状态追踪器
@@ -47,58 +43,11 @@ public class DualWieldTracker extends Buff {
 		return true;
 	}
 	
-	/**
-	 * 监听回合结束事件，刷新所有两用武器的状态
-	 */
-	@SubscribeEvent(event = TurnEndEvent.class)
-	public static void onTurnEnd(TurnEndEvent event) {
-		Hero hero = Dungeon.hero;
-		if (hero == null) return;
-		
-		// 检查是否有追踪器激活
-		DualWieldTracker tracker = hero.buff(DualWieldTracker.class);
-		if (tracker == null) return;
-		
-		// 刷新所有槽位的 DUAL_PURPOSE 武器状态
-		refreshDualPurposeWeapons(hero);
-	}
-	
-	/**
-	 * 刷新所有两用武器的状态
-	 * 这个方法会触发物品的 UI 更新，确保显示正确的状态
-	 */
-	private static void refreshDualPurposeWeapons(Hero hero) {
-		// 检查所有武器槽位
-		KindOfWeapon[] weapons = {
-			hero.belongings.weapon,
-			hero.belongings.weapon2,
-			hero.belongings.weapon3,
-			hero.belongings.weapon4
-		};
-		
-		boolean needsUpdate = false;
-		
-		for (KindOfWeapon weapon : weapons) {
-			if (weapon instanceof MeleeWeapon) {
-				MeleeWeapon meleeWeapon = (MeleeWeapon) weapon;
-				
-				// 只处理 DUAL_PURPOSE 类型的武器
-				if (meleeWeapon.handedType == MeleeWeapon.HandedType.DUAL_PURPOSE) {
-					// 调用 isDualTwoHanded 会重新计算状态
-					// 虽然返回值没有被使用，但这个方法可能会触发内部状态更新
-					meleeWeapon.isDualTwoHanded(hero);
-//					GLog.i("刷新两用武器状态：%s", meleeWeapon.name());
-					needsUpdate = true;
-				}
-			}
-		}
-		
-		// 如果有两用武器，触发 UI 更新
-		if (needsUpdate) {
-			// 这里可以添加额外的 UI 刷新逻辑
-			// 例如：更新物品描述、刷新快捷栏等
-		}
-	}
+	// 说明：两用武器（DUAL_PURPOSE）的"双手/双持"状态由
+	// MeleeWeapon.isDualTwoHanded() 按当前装备实时计算，不需要每回合刷新。
+	// 旧实现在回合结束时遍历 4 个槽位、调用 isDualTwoHanded() 却丢弃返回值，
+	// 属于纯空转（每回合一次无效扫描），已移除。
+	// 本类保留仅为兼容旧存档中的 Buff 记录（Bundle 按类名还原）。
 	
 	/**
 	 * 确保追踪器已激活

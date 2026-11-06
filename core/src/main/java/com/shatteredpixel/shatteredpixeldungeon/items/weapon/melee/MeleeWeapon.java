@@ -157,21 +157,24 @@ public class MeleeWeapon extends Weapon {
 		addTag(ItemTag.MELEE);
 	}
 
-	// 检查 DUAL_PURPOSE 武器是否以双手模式装备（副手槽为空）
+	// 检查 DUAL_PURPOSE 武器是否以双手模式装备（同组另一槽为空）
 	public boolean isDualTwoHanded(Hero hero) {
 		if (handedType != HandedType.DUAL_PURPOSE) {
 			return isTwoHanded();
 		}
-		
-		// 对于 DUAL_PURPOSE 武器，检查它所在的槽位组
-		if (this == hero.belongings.weapon || this == hero.belongings.weapon2) {
-			// 在第一组槽位中，检查 PRIMARY_2 是否为空
-			return hero.belongings.weapon2 == null;
-		} else if (this == hero.belongings.weapon3 || this == hero.belongings.weapon4) {
-			// 在第二组槽位中，检查 PRIMARY_4 是否为空
-			return hero.belongings.weapon4 == null;
+		if (hero == null || hero.belongings == null) {
+			return false;
 		}
-		
+
+		// 第一组：只剩自己一把 → 双手；两把都在 → 双持。
+		// 旧实现固定判断 weapon2/weapon4 是否为空，
+		// 当这把武器本身就装备在副手槽时永远返回 false。
+		if (this == hero.belongings.weapon || this == hero.belongings.weapon2) {
+			return hero.belongings.weapon == null || hero.belongings.weapon2 == null;
+		}
+		if (this == hero.belongings.weapon3 || this == hero.belongings.weapon4) {
+			return hero.belongings.weapon3 == null || hero.belongings.weapon4 == null;
+		}
 		return false;
 	}
 

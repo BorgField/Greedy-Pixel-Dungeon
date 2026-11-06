@@ -36,6 +36,8 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.events.ItemPickupEvent;
 import com.shatteredpixel.shatteredpixeldungeon.events.EventManager;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
+import com.shatteredpixel.shatteredpixeldungeon.items.tags.TagEffectRegistry;
+import com.shatteredpixel.shatteredpixeldungeon.items.tags.TagTrigger;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
@@ -140,7 +142,7 @@ public class Item implements Bundlable {
 			hero.spendAndNext( TIME_TO_PICK_UP );
 			
 			// 触发词条效果（拾取时机）
-			com.shatteredpixel.shatteredpixeldungeon.items.tags.TagEffectRegistry.triggerAll(this, hero, com.shatteredpixel.shatteredpixeldungeon.items.tags.TagTrigger.ON_PICKUP);
+			TagEffectRegistry.triggerAll(this, hero, TagTrigger.ON_PICKUP);
 			// 发布物品拾取事件
 			EventManager.emit(new ItemPickupEvent(hero, this));
 			
@@ -159,7 +161,7 @@ public class Item implements Bundlable {
 		
 		// 触发词条效果（丢弃时机）
 		if (droppedItem != null) {
-			com.shatteredpixel.shatteredpixeldungeon.items.tags.TagEffectRegistry.triggerAll(droppedItem, hero, com.shatteredpixel.shatteredpixeldungeon.items.tags.TagTrigger.ON_DROP);
+			TagEffectRegistry.triggerAll(droppedItem, hero, TagTrigger.ON_DROP);
 		}
 	}
 
@@ -828,7 +830,7 @@ public class Item implements Bundlable {
 	public void addTag(ItemTag tag) {
 		if (tag == null) return;
 		if (getTagsSet().add(tag)) {
-			com.shatteredpixel.shatteredpixeldungeon.items.tags.TagEffectRegistry.trigger(tag, this, curUser, com.shatteredpixel.shatteredpixeldungeon.items.tags.TagTrigger.ON_TAG_ADDED);
+			TagEffectRegistry.trigger(tag, this, curUser, TagTrigger.ON_TAG_ADDED);
 			updateQuickslot();
 		}
 	}
@@ -842,7 +844,7 @@ public class Item implements Bundlable {
 		boolean anyAdded = false;
 		for (ItemTag tag : tagsToAdd) {
 			if (tag != null && getTagsSet().add(tag)) {
-				com.shatteredpixel.shatteredpixeldungeon.items.tags.TagEffectRegistry.trigger(tag, this, curUser, com.shatteredpixel.shatteredpixeldungeon.items.tags.TagTrigger.ON_TAG_ADDED);
+				TagEffectRegistry.trigger(tag, this, curUser, TagTrigger.ON_TAG_ADDED);
 				anyAdded = true;
 			}
 		}
@@ -861,7 +863,7 @@ public class Item implements Bundlable {
 		if (tags == null) return false;
 		boolean removed = tags.remove(tag);
 		if (removed) {
-			com.shatteredpixel.shatteredpixeldungeon.items.tags.TagEffectRegistry.trigger(tag, this, curUser, com.shatteredpixel.shatteredpixeldungeon.items.tags.TagTrigger.ON_TAG_REMOVED);
+			TagEffectRegistry.trigger(tag, this, curUser, TagTrigger.ON_TAG_REMOVED);
 			updateQuickslot();
 		}
 		return removed;

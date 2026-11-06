@@ -34,6 +34,7 @@ import com.shatteredpixel.shatteredpixeldungeon.events.SubscribeEvent;
 import com.shatteredpixel.shatteredpixeldungeon.events.TurnEndEvent;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.utils.Bundle;
+import com.watabou.utils.DeviceCompat;
 
 public class CombatStateTracker extends Buff {
 	
@@ -154,8 +155,9 @@ public class CombatStateTracker extends Buff {
 		if (cachedCurrentTurn >= 0) {
 			return cachedCurrentTurn;
 		}
-		// 否则使用估算值(可能不准确)
-		return (int)(Statistics.duration + Dungeon.depth);
+		// 未收到回合事件时（例如读档后立即结算）用全局时间兜底。
+		// 旧实现把"层数"当回合数加进来，语义是错的。
+		return (int)(Statistics.duration + Actor.now());
 	}
 
 	//公开方法:检查是否在战斗中
@@ -206,13 +208,17 @@ public class CombatStateTracker extends Buff {
 
 	@SubscribeEvent(event = EnterCombatEvent.class)
 	public static void onEnterCombat(EnterCombatEvent event) {
-		Hero hero = event.getHero();
-		GLog.w("你进入了战斗!");
+		// 仅调试构建输出：正式包里每次进战斗都刷一条会非常吵。
+		// 玩法反馈请写在 onEnterCombat() 钩子或其它订阅者里。
+		if (DeviceCompat.isDebug()) {
+			GLog.w("你进入了战斗!");
+		}
 	}
 
 	@SubscribeEvent(event = ExitCombatEvent.class)
 	public static void onExitCombat(ExitCombatEvent event) {
-		Hero hero = event.getHero();
-		GLog.p("你离开了战斗.");
+		if (DeviceCompat.isDebug()) {
+			GLog.p("你离开了战斗.");
+		}
 	}
 }

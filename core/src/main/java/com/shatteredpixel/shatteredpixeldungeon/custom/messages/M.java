@@ -1,21 +1,24 @@
 package com.shatteredpixel.shatteredpixeldungeon.custom.messages;
 
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.watabou.utils.DeviceCompat;
 
 public class M {
     public static String L(Class<?> c, String k, Object...args){
         String s = Messages.get(c, k, args);
         if(s.contains("!!!NO TEXT FOUND!!!")){
-            String key;
-            if (c != null){
-                key = c.getName();
-                int lastPoint = key.lastIndexOf('.');
-                key = key.substring(lastPoint);
-                key += "." + k;
-            } else
-                key = k;
-
-            return "m:" + key;
+            // 缺 key 时不要把 "m:类名.key" 这种调试串直接显示给玩家：
+            // 退回 key 的最后一段，并在 debug 构建里留下可检索的告警。
+            String key = k;
+            int lastPoint = k.lastIndexOf('.');
+            if (lastPoint >= 0 && lastPoint < k.length() - 1){
+                key = k.substring(lastPoint + 1);
+            }
+            if (DeviceCompat.isDebug()){
+                DeviceCompat.log("Messages",
+                        "Missing custom text: " + (c == null ? "" : c.getSimpleName() + ".") + k);
+            }
+            return key;
         }
         return s;
     }

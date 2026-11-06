@@ -7,8 +7,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.offhand.OffHandWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 
-import java.util.ArrayList;
-import java.util.List;
 
 public class MultiWielding {
     private final Hero hero;
@@ -170,18 +168,25 @@ public class MultiWielding {
     public boolean isAttack(Char enemy, float dmgMulti, float dmgBonus, float accMulti) {
         updateWeapons();
 
-        // 预先收集可触及的武器（用于延迟计算和空手判断）
-        List<KindOfWeapon> reachableWeapons = new ArrayList<>();
-        for (KindOfWeapon w : weapons) {
-            if (w != null && w.canReach(hero, enemy.pos)) {
-                // 排除纯辅助型副手装备（不参与战斗计算）
-                if (!(w instanceof OffHandWeapon) || ((OffHandWeapon) w).participatesInCombat()) {
-                    reachableWeapons.add(w);
-                }
-            }
+        // 一次攻击只做一次可触及性判定。
+        // canReach() 内部会分配整张地图数组并跑一次 BFS，
+        // 旧实现对每把武器判两次，一次普攻最多十几次 BFS。
+        boolean[] reachable = new boolean[weapons.length];
+        int reachableCount = 0;
+        float totalDelay = 0f;
+        for (int i = 0; i < weapons.length; i++) {
+            KindOfWeapon w = weapons[i];
+            if (w == null) continue;
+            // 排除纯辅助型副手装备（不参与战斗计算）
+            if (w instanceof OffHandWeapon && !((OffHandWeapon) w).participatesInCombat()) continue;
+            if (!w.canReach(hero, enemy.pos)) continue;
+
+            reachable[i] = true;
+            reachableCount++;
+            totalDelay += w.delayFactor(hero);
         }
 
-        if (reachableWeapons.isEmpty()) {
+        if (reachableCount == 0) {
             boolean hit = hero.attack(enemy, dmgMulti, dmgBonus, accMulti);
             hero.spend(hero.attackDelay());
             return hit;
@@ -189,17 +194,8 @@ public class MultiWielding {
 
         multiWieldAttackActive = true;
         try {
-            // 计算平均延迟（依然使用 reachableWeapons）
-            float totalDelay = 0f;
-            for (KindOfWeapon w : reachableWeapons) {
-                totalDelay += w.delayFactor(hero);
-            }
-            float averageDelay = totalDelay / reachableWeapons.size();
-
-            // 执行分组攻击（不再传递 reachableWeapons）
-            boolean anyHit = executeGroupedAttacks(enemy, dmgMulti, dmgBonus, accMulti);
-
-            hero.spend(applyAttackSpeedModifiers(averageDelay));
+            boolean anyHit = executeGroupedAttacks(enemy, dmgMulti, dmgBonus, accMulti, reachable);
+            hero.spend(applyAttackSpeedModifiers(totalDelay / reachableCount));
             return anyHit;
         } finally {
             multiWieldAttackActive = false;
@@ -221,33 +217,34 @@ public class MultiWielding {
         return delay;
     }
 
-    private boolean executeGroupedAttacks(Char enemy, float dmgMulti, float dmgBonus, float accMulti) {
+    private boolean executeGroupedAttacks(Char enemy, float dmgMulti, float dmgBonus, float accMulti,
+                                          boolean[] reachable) {
         boolean anyHit = false;
         KindOfWeapon originalAbilityWeapon = hero.belongings.abilityWeapon;
 
         // 第一组攻击
-        anyHit |= executeGroupAttack(enemy, dmgMulti, dmgBonus, accMulti, 0, 1);
+        anyHit |= executeGroupAttack(enemy, dmgMulti, dmgBonus, accMulti, 0, 1, reachable);
         if (!enemy.isAlive()) return anyHit;
 
         // 第二组攻击
-        anyHit |= executeGroupAttack(enemy, dmgMulti, dmgBonus, accMulti, 2, 3);
+        anyHit |= executeGroupAttack(enemy, dmgMulti, dmgBonus, accMulti, 2, 3, reachable);
 
         hero.belongings.abilityWeapon = originalAbilityWeapon;
         return anyHit;
     }
 
     private boolean executeGroupAttack(Char enemy, float dmgMulti, float dmgBonus, float accMulti,
-                                       int mainIdx, int offIdx) {
+                                       int mainIdx, int offIdx, boolean[] reachable) {
         boolean anyHit = false;
         // 主手攻击
-        anyHit |= executeWeaponAttack(enemy, dmgMulti, dmgBonus, accMulti, mainIdx, true);
-        
+        anyHit |= executeWeaponAttack(enemy, dmgMulti, dmgBonus, accMulti, mainIdx, true, reachable);
+
         // 副手攻击（仅当副手存在、不是盾牌、且参与战斗）
         KindOfWeapon offWep = weapons[offIdx];
-        if (enemy.isAlive() && offWep != null 
+        if (enemy.isAlive() && offWep != null
                 && !KindOfWeapon.isShield(offWep)
                 && (!(offWep instanceof OffHandWeapon) || ((OffHandWeapon) offWep).participatesInCombat())) {
-            anyHit |= executeWeaponAttack(enemy, dmgMulti, 0, accMulti, offIdx, false);
+            anyHit |= executeWeaponAttack(enemy, dmgMulti, 0, accMulti, offIdx, false, reachable);
         }
         return anyHit;
     }
@@ -255,10 +252,10 @@ public class MultiWielding {
     //执行单个武器的攻击
 
     private boolean executeWeaponAttack(Char enemy, float dmgMulti, float dmgBonus, float accMulti,
-                                        int weaponIndex, boolean isFirstWeapon) {
+                                        int weaponIndex, boolean isFirstWeapon, boolean[] reachable) {
         KindOfWeapon weapon = weapons[weaponIndex];
-        // 实时判断武器是否存在且可触及
-        if (weapon == null || !weapon.canReach(hero, enemy.pos)) {
+        // 可触及性在 isAttack() 里已经算过，这里只做空值兜底
+        if (weapon == null || !reachable[weaponIndex]) {
             return false;
         }
 

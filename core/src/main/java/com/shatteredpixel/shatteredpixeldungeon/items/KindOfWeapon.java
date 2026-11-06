@@ -496,6 +496,9 @@ abstract public class KindOfWeapon extends EquipableItem {
     public boolean canReach(Char owner, int target) {
         int reach = reachFactor(owner);
         if (Dungeon.level.distance(owner.pos, target) > reach) return false;
+        // 相邻目标一定打得到：省掉一次整图数组分配 + BFS。
+        // 多持系统每次攻击会对每把武器各调用一次本方法，这个快路径收益明显。
+        if (Dungeon.level.adjacent(owner.pos, target)) return true;
         boolean[] passable = BArray.not(Dungeon.level.solid, null);
         for (Char ch : Actor.chars()) if (ch != owner) passable[ch.pos] = false;
         PathFinder.buildDistanceMap(target, passable, reach);
