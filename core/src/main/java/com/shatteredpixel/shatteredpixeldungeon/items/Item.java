@@ -36,8 +36,6 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.events.ItemPickupEvent;
 import com.shatteredpixel.shatteredpixeldungeon.events.EventManager;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
-import com.shatteredpixel.shatteredpixeldungeon.items.tags.TagEffectRegistry;
-import com.shatteredpixel.shatteredpixeldungeon.items.tags.TagTrigger;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
@@ -141,8 +139,6 @@ public class Item implements Bundlable {
 			Sample.INSTANCE.play( Assets.Sounds.ITEM );
 			hero.spendAndNext( TIME_TO_PICK_UP );
 			
-			// 触发词条效果（拾取时机）
-			TagEffectRegistry.triggerAll(this, hero, TagTrigger.ON_PICKUP);
 			// 发布物品拾取事件
 			EventManager.emit(new ItemPickupEvent(hero, this));
 			
@@ -159,10 +155,6 @@ public class Item implements Bundlable {
 		Item droppedItem = detachAll(hero.belongings.backpack);
 		Dungeon.level.drop(droppedItem, pos).sprite.drop(pos);
 		
-		// 触发词条效果（丢弃时机）
-		if (droppedItem != null) {
-			TagEffectRegistry.triggerAll(droppedItem, hero, TagTrigger.ON_DROP);
-		}
 	}
 
 	//resets an item's properties, to ensure consistency between runs
@@ -572,7 +564,8 @@ public class Item implements Bundlable {
 			info += "\n\n";
 			StringBuilder tagLine = new StringBuilder();
 			for (int i = 0; i < visibleTags.size(); i++) {
-				if (i > 0) ;
+				// 词条之间用两个空格分隔（原先这里是一条空语句，所有词条会挤在一起）
+				if (i > 0) tagLine.append("  ");
 				tagLine.append("Ⅶ #").append(getTagDescription(visibleTags.get(i))).append("Ⅶ ");
 			}
 			info += tagLine;
@@ -699,16 +692,18 @@ public class Item implements Bundlable {
 		if (bundle.contains(CUSTOM_NOTE_ID))    customNoteID = bundle.getInt(CUSTOM_NOTE_ID);
 		banUpgraded = bundle.getBoolean(BAN_UPGRADED);
 		
-		// 恢复标签
+		// 恢复标签：直接写入集合，不走 addTag()。
+		// 反序列化阶段不应触发任何运行时逻辑（UI 刷新、词条副作用），
+		// 否则读档会重复执行"获得标签"的行为。
 		if (bundle.contains(TAGS)) {
 			String[] tagNames = bundle.getStringArray(TAGS);
-			if (tagNames != null) {
+			if (tagNames != null && tagNames.length > 0) {
+				if (tags == null) tags = EnumSet.noneOf(ItemTag.class);
 				for (String tagName : tagNames) {
 					try {
-						ItemTag tag = ItemTag.valueOf(tagName);
-						addTag(tag);
+						tags.add(ItemTag.valueOf(tagName));
 					} catch (IllegalArgumentException e) {
-						// 忽略无效的标签名称（兼容性处理）
+						// 忽略无效的标签名称（兼容旧版本/已删除的标签）
 					}
 				}
 			}
@@ -830,7 +825,6 @@ public class Item implements Bundlable {
 	public void addTag(ItemTag tag) {
 		if (tag == null) return;
 		if (getTagsSet().add(tag)) {
-			TagEffectRegistry.trigger(tag, this, curUser, TagTrigger.ON_TAG_ADDED);
 			updateQuickslot();
 		}
 	}
@@ -844,7 +838,6 @@ public class Item implements Bundlable {
 		boolean anyAdded = false;
 		for (ItemTag tag : tagsToAdd) {
 			if (tag != null && getTagsSet().add(tag)) {
-				TagEffectRegistry.trigger(tag, this, curUser, TagTrigger.ON_TAG_ADDED);
 				anyAdded = true;
 			}
 		}
@@ -863,7 +856,6 @@ public class Item implements Bundlable {
 		if (tags == null) return false;
 		boolean removed = tags.remove(tag);
 		if (removed) {
-			TagEffectRegistry.trigger(tag, this, curUser, TagTrigger.ON_TAG_REMOVED);
 			updateQuickslot();
 		}
 		return removed;

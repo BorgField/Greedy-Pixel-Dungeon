@@ -28,17 +28,19 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * 物品标签枚举 - 用于标记物品的特性
+ * 物品标签枚举 —— 只用于"静态分类"，不承载运行时效果。
  *
- * 标签是"词条"的载体：
- * - 静态特性（类别/握持等）由各物品在构造时 addTag 声明
- * - 运行时效果通过 {@link com.shatteredpixel.shatteredpixeldungeon.items.tags.TagEffectRegistry}
- *   绑定到标签上，在装备/卸下/拾取/丢弃等时机触发
+ * 设计约束：
+ * - 标签是物品的静态特性（武器家族 / 大类 / 握持），由各物品在 initTags() 时声明；
+ * - 运行时效果（词条）不挂在标签上，而是挂在物品实例的词条数据上（见后续的 Affix 模型），
+ *   避免"同一种武器共享同一套效果"的问题；
+ * - 握持标签（ONEHAND/TWOHAND/DUALHAND/OFFHAND）由 MeleeWeapon.handedType 派生，
+ *   不要手动 addTag。
  *
  * 使用示例:
- * - item.hasTag(ItemTag.SWORD_SYSTEM)  // 检查是否有标签
- * - item.addTag(ItemTag.WEAPON_SYSTEM) // 添加标签
- * - item.removeTag(ItemTag.WEAPON_SYSTEM) // 移除标签
+ * - item.hasTag(ItemTag.SWORD_SYSTEM)       // 检查是否有标签
+ * - item.addTag(ItemTag.WEAPON_SYSTEM)      // 添加标签
+ * - item.removeTag(ItemTag.WEAPON_SYSTEM)   // 移除标签
  *
  * 注意：i18n key 统一为 "items.tag.<name小写>"（见 items_zh.properties），
  * 新增标签时必须同步补充对应翻译，否则会回退到 items.tag.default。
@@ -60,9 +62,6 @@ public enum ItemTag {
 	// ==================== 物品大类标签 ====================
 	WEAPON_SYSTEM("items.tag.weapon_system"),
 	WANDS_SYSTEM("items.tag.wands_system"),
-
-	// ==================== 词条标签 (标注在饰品/装备上, 驱动查询式效果) ====================
-	AFFIX_BLADE_MASTERY("items.tag.affix_blade_mastery"),
 
 	// ==================== 武器握持标签（由 MeleeWeapon.handedType 派生，勿手动 addTag） ====================
 	ONEHAND("items.tag.onehand"),
