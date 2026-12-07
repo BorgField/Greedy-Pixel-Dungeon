@@ -16,11 +16,10 @@ import com.shatteredpixel.shatteredpixeldungeon.events.SubscribeEvent;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.ItemTag;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 
 import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -31,6 +30,8 @@ import java.util.Set;
  *   英雄装备中物品携带全部所需标签即视为满足条件
  * - 触发方式为事件驱动：装备/卸下物品时发出的 {@link EquipmentChangedEvent}
  *   驱动检测，不再需要在物品流程中硬编码调用
+ * - 激活状态记在 {@code Hero.activeSets} 上并随存档持久化；
+ *   读档后调用一次 {@link #refresh(Hero, boolean)} 即可自愈
  * - 检测范围覆盖全部装备槽位：主武器1-4、副武器、护甲、神器、饰品、戒指
  *
  * 使用示例：
@@ -43,11 +44,12 @@ import java.util.Set;
  *     }
  *
  *     public void applySetEffect(Hero hero) {
- *         Buff.affect(hero, Haste.class, 20f);
+ *         // 必须使用"专属"的 Buff/效果，回收时才能只撤销自己这一份
+ *         Buff.prolong(hero, SwordShieldSetBuff.class, 20f);
  *     }
  *
  *     public void removeSetEffect(Hero hero) {
- *         Buff.detach(hero, Haste.class);
+ *         Buff.detach(hero, SwordShieldSetBuff.class);
  *     }
  * }
  * </pre>
@@ -135,35 +137,46 @@ public abstract class EquipmentSet {
     // ==================== 事件驱动检测 ====================
 
     /**
-     * 装备/卸下变化时触发：只检查与变化物品标签相关的套装
+     * 装备/卸下变化时触发：对所有已注册套装做一次对账。
+     * 套装数量很少（目前 1 个），全量对账比"按标签筛选"更不容易漏判。
      */
     @SubscribeEvent(event = EquipmentChangedEvent.class, priority = 0)
     public static void onEquipmentChanged(EquipmentChangedEvent event) {
-        Hero hero = event.getHero();
-        Item item = event.getItem();
-        if (hero == null || item == null) return;
+        refresh(event.getHero(), false);
+    }
 
-        // 只检查与变化物品标签相关的套装
-        Set<EquipmentSet> checked = null;
-        for (ItemTag tag : item.getAllTags()) {
-            Set<EquipmentSet> related = tagToSetsMap.get(tag);
-            if (related == null) continue;
-            if (checked == null) checked = new HashSet<>();
-            checked.addAll(related);
+    /**
+     * 重新对账所有套装状态。
+     *
+     * <p>状态以 {@code Hero.activeSets} 为准（随存档持久化），所以读档后调用一次即可：
+     * 如果存档里已经激活且装备仍满足条件，这里什么都不会做（Buff 已从存档恢复）；
+     * 如果装备变了或旧存档没有记录，则补齐/移除差额。
+     *
+     * @param silent 读档重算时为 true：需要补效果时不输出"套装激活"提示
+     */
+    public static void refresh(Hero hero, boolean silent) {
+        if (hero == null || hero.belongings == null) return;
+
+        // 读档路径不会走 Dungeon.init()，这里做一次惰性初始化，
+        // 保证"继续游戏"时套装系统也是可用的。
+        if (registeredSets.isEmpty()) {
+            initializeSets();
         }
-        if (checked == null) return;
 
-        for (EquipmentSet set : checked) {
+        for (EquipmentSet set : registeredSets) {
             boolean conditionMet = set.checkSetCondition(hero);
-            boolean wasActive = set.activeHeroes.contains(hero);
+            boolean wasActive = hero.activeSets.contains(set.getSetId());
 
             // 只有状态改变时才应用/移除效果
             if (conditionMet && !wasActive) {
                 set.applySetEffect(hero);
-                set.activeHeroes.add(hero);
+                hero.activeSets.add(set.getSetId());
+                if (!silent) {
+                    GLog.p(Messages.get(set, "activated", set.setName()));
+                }
             } else if (!conditionMet && wasActive) {
                 set.removeSetEffect(hero);
-                set.activeHeroes.remove(hero);
+                hero.activeSets.remove(set.getSetId());
             }
         }
     }
@@ -171,47 +184,20 @@ public abstract class EquipmentSet {
     // 注册的所有套装
     private static final Set<EquipmentSet> registeredSets = new HashSet<>();
 
-    // 标签到套装的映射表,用于快速查找相关套装
-    private static final Map<ItemTag, Set<EquipmentSet>> tagToSetsMap = new HashMap<>();
-
-    // 跟踪每个套装在哪些英雄身上已激活，防止重复应用
-    private final Set<Hero> activeHeroes = new HashSet<>();
-
     /**
      * 注册套装
      */
     public static void registerSet(EquipmentSet set) {
         registeredSets.add(set);
-        rebuildTagToSetsMap();
-    }
-
-    /**
-     * 重建标签到套装的映射表
-     */
-    private static void rebuildTagToSetsMap() {
-        tagToSetsMap.clear();
-        for (EquipmentSet set : registeredSets) {
-            for (ItemTag tag : set.getRequiredTags()) {
-                // 兼容 API 19 的写法，替代 computeIfAbsent
-                Set<EquipmentSet> sets = tagToSetsMap.get(tag);
-                if (sets == null) {
-                    sets = new HashSet<>();
-                    tagToSetsMap.put(tag, sets);
-                }
-                sets.add(set);
-            }
-        }
     }
 
     /**
      * 初始化所有套装（由 Dungeon.init() 调用）
      */
     public static void initializeSets() {
-        // Dungeon.init() 会在每次新开局、以及 SeedFinder 的搜索循环里被反复调用。
-        // 旧实现每次都 new 一个套装实例，registeredSets/tagToSetsMap 只增不减，
-        // activeHeroes 还会强引用上一局（或上一次搜索）的 Hero。
+        // Dungeon.init() 会在每次新开局、以及 SeedFinder 的搜索循环里被反复调用，
+        // 这里先清空，避免重复注册。
         registeredSets.clear();
-        tagToSetsMap.clear();
         registerSet(new SwordShieldSet());
     }
 }

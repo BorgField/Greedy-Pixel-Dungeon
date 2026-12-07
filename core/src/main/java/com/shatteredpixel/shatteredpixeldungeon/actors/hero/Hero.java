@@ -100,7 +100,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Heap.Type;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.ItemTag;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
-import com.shatteredpixel.shatteredpixeldungeon.items.tags.TagEffectRegistry;
+import com.shatteredpixel.shatteredpixeldungeon.items.sets.EquipmentSet;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor;
@@ -199,6 +199,7 @@ import com.watabou.utils.Random;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 
 public class Hero extends Char {
@@ -238,6 +239,12 @@ public class Hero extends Char {
 	
 	public Belongings belongings;
 	public MultiWielding multiWielding;
+
+	/**
+	 * 当前处于激活状态的套装 id。
+	 * 随存档持久化，读档后由 EquipmentSet.refresh 对账，避免"Buff 还在但状态丢失"。
+	 */
+	public final HashSet<String> activeSets = new HashSet<>();
 
 	public int STR;
 
@@ -323,6 +330,7 @@ public class Hero extends Char {
 	private static final String LEVEL		= "lvl";
 	private static final String EXPERIENCE	= "exp";
 	private static final String HTBOOST     = "htboost";
+	private static final String ACTIVE_SETS = "active_sets";
 
 	@Override
 	public void storeInBundle( Bundle bundle ) {
@@ -345,6 +353,10 @@ public class Hero extends Char {
 		bundle.put( HTBOOST, HTBoost );
 
 		belongings.storeInBundle( bundle );
+
+		if (!activeSets.isEmpty()) {
+			bundle.put( ACTIVE_SETS, activeSets.toArray(new String[0]) );
+		}
 	}
 
 	@Override
@@ -368,6 +380,18 @@ public class Hero extends Char {
 		STR = bundle.getInt( STRENGTH );
 
 		belongings.restoreFromBundle( bundle );
+
+		// 恢复套装激活记录，并按当前装备对账一次：
+		// - 存档里已激活且装备未变 -> 什么都不做（Buff 已从存档恢复）
+		// - 装备变了 / 旧存档没有该字段 -> 补齐或移除差额
+		activeSets.clear();
+		if (bundle.contains( ACTIVE_SETS )) {
+			String[] sets = bundle.getStringArray( ACTIVE_SETS );
+			if (sets != null) {
+				Collections.addAll( activeSets, sets );
+			}
+		}
+		EquipmentSet.refresh( this, true );
 	}
 
 	public static void preview( GamesInProgress.Info info, Bundle bundle ) {
@@ -694,15 +718,6 @@ public class Hero extends Char {
 			dmg = wep.damageRoll( this );
 
 			if (!(wep instanceof MissileWeapon)) dmg += RingOfForce.armedDamageBonus(this);
-
-			// 词条效果（查询式）：装备的饰品带"刀剑枪斧镰刀精通"词条时，
-			// 使用刀/剑/枪/斧/镰刀类武器攻击力+25%（跟随当前攻击武器，双持换手自动正确）
-			if (TagEffectRegistry.hasEquippedItem(this, ItemTag.AFFIX_BLADE_MASTERY)
-					&& (wep.hasTag(ItemTag.DAGGER_SYSTEM) || wep.hasTag(ItemTag.SWORD_SYSTEM)
-					|| wep.hasTag(ItemTag.SPEAR_SYSTEM) || wep.hasTag(ItemTag.AXE_SYSTEM)
-					|| wep.hasTag(ItemTag.SCYTHE_SYSTEM))) {
-				dmg = Math.round(dmg * 1.25f);
-			}
 		} else {
 			dmg = RingOfForce.damageRoll(this);
 			if (RingOfForce.unarmedGetsWeaponAugment(this)){

@@ -11,11 +11,8 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.sets;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.ItemTag;
-import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
-import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 
 import java.util.Arrays;
 import java.util.HashSet;
@@ -41,13 +38,13 @@ public class SwordShieldSet extends EquipmentSet {
 
     @Override
     public void applySetEffect(Hero hero) {
-        Buff.prolong(hero, Haste.class, HASTE_DURATION);
-        GLog.p(Messages.get(this, "activated", setName()));
+        // 用专属 Buff 而不是通用的 Haste：回收时才能只撤销套装这一份
+        Buff.prolong(hero, SwordShieldSetBuff.class, HASTE_DURATION);
     }
 
     @Override
     public void removeSetEffect(Hero hero) {
-        // 移除套装施加的极速效果，防止换装后残留
-        Buff.detach(hero, Haste.class);
+        // 只移除本套装提供的加速，不影响天赋/植物/神器等其它来源的 Haste
+        Buff.detach(hero, SwordShieldSetBuff.class);
     }
 }

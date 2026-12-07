@@ -599,7 +599,8 @@ public abstract class Char extends Actor {
 		if ( buff( Cripple.class ) != null ) speed /= 2f;
 		if ( buff( Stamina.class ) != null) speed *= 1.5f;
 		if ( buff( Adrenaline.class ) != null) speed *= 2f;
-		if ( buff( Haste.class ) != null) speed *= 3f;
+		// 用 hasBuffType 而不是精确匹配：套装的加速是 Haste 的子类
+		if ( hasBuffType( Haste.class ) ) speed *= 3f;
 		if ( buff( Dread.class ) != null) speed *= 2f;
 
 		speed *= Swiftness.speedBoost(this, glyphLevel(Swiftness.class));
@@ -796,6 +797,20 @@ public abstract class Char extends Actor {
 		return new LinkedHashSet<>(buffs);
 	}
 	
+	/**
+	 * 是否存在指定 Buff 或其子类（零分配版本）。
+	 * buff(Class) 是精确类匹配，buffs(Class) 每次都会新建一个 HashSet，
+	 * 热路径（如 speed()）用这个方法来识别子类。
+	 */
+	public synchronized boolean hasBuffType( Class<? extends Buff> c ) {
+		for (Buff b : buffs) {
+			if (c.isInstance( b )) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	@SuppressWarnings("unchecked")
 	//returns all buffs assignable from the given buff class
 	public synchronized <T extends Buff> HashSet<T> buffs( Class<T> c ) {
