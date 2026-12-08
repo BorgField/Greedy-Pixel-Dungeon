@@ -47,7 +47,7 @@ public class Mace extends MeleeWeapon {
 
 		tier = 3;
 		ACC = 1.28f; //28% boost to accuracy
-		addTags(ItemTag.BLUNT_SYSTEM);
+		family = WeaponFamily.BLUNT;
 	}
 
 	@Override

@@ -35,7 +35,7 @@ public class Greatshield extends MeleeWeapon {
 		tier = 5;
 		
 		// 添加盾牌系统标签，用于双持判断
-		addTags(ItemTag.SHIELD_SYSTEM);
+		family = WeaponFamily.SHIELD;
 	}
 
 	@Override

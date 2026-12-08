@@ -53,6 +53,8 @@ public class TendonHookSickle extends MeleeWeapon {
     private boolean potionsSTR= false;
 
     {
+        family = WeaponFamily.SCYTHE;
+
         image = ItemSpriteSheet.SWORD;
         hitSound = Assets.Sounds.HIT_SLASH;
         hitSoundPitch = 1f;

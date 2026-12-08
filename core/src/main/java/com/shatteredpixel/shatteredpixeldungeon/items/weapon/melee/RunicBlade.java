@@ -46,8 +46,8 @@ public class RunicBlade extends MeleeWeapon {
 
 		tier = 4;
 		handedType = HandedType.DUAL_PURPOSE;
-		addTags(ItemTag.SPECIAL_SYSTEM,
-				ItemTag.MAGIC);
+		family = WeaponFamily.SPECIAL;
+		addTag(ItemTag.MAGIC);
 	}
 
 	//Essentially it's a tier 4 weapon, with tier 3 base max damage, and tier 5 scaling.

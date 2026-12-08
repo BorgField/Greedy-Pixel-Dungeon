@@ -43,7 +43,7 @@ public class RoundShield extends MeleeWeapon {
 
 		tier = 3;
 
-		addTags(ItemTag.SHIELD_SYSTEM);
+		family = WeaponFamily.SHIELD;
 	}
 
 	@Override

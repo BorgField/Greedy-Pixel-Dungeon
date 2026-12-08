@@ -37,7 +37,7 @@ public class WarHammer extends MeleeWeapon {
 		tier = 5;
 		ACC = 1.20f; //20% boost to accuracy
 		handedType = HandedType.TWO_HANDED;
-		addTags(ItemTag.BLUNT_SYSTEM);
+		family = WeaponFamily.BLUNT;
 	}
 
 	@Override

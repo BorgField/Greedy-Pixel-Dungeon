@@ -46,7 +46,7 @@ public class Sword extends MeleeWeapon {
 		hitSoundPitch = 1f;
 
 		tier = 3;
-		addTag(ItemTag.SWORD_SYSTEM);
+		family = WeaponFamily.SWORD;
 	}
 
 	@Override

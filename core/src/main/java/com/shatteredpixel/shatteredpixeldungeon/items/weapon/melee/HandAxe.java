@@ -36,7 +36,7 @@ public class HandAxe extends MeleeWeapon {
 
 		tier = 2;
 		ACC = 1.32f; //32% boost to accuracy
-		addTags(ItemTag.AXE_SYSTEM);
+		family = WeaponFamily.AXE;
 	}
 
 	@Override

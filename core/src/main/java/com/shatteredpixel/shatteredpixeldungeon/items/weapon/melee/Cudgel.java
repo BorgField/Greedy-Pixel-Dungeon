@@ -38,7 +38,7 @@ public class Cudgel extends MeleeWeapon {
 		ACC = 1.40f; //40% boost to accuracy
 
 		bones = false;
-		addTags(ItemTag.BLUNT_SYSTEM);
+		family = WeaponFamily.BLUNT;
 	}
 
 	@Override

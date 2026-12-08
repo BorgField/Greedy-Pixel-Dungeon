@@ -59,8 +59,6 @@ import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Bundle;
 
 import java.util.ArrayList;
-import java.util.EnumSet;
-import java.util.List;
 
 public class MeleeWeapon extends Weapon {
 
@@ -78,10 +76,15 @@ public class MeleeWeapon extends Weapon {
 		return handedType == HandedType.TWO_HANDED;
 	}
 
-	// ==================== 握持标签派生 ====================
-	// 握持信息唯一来源于 handedType，握持标签由以下查询方法动态派生，
-	// 各武器类不应再手动 addTag(ONEHAND/TWOHAND/DUALHAND/OFFHAND)
+	// ==================== 派生标签 ====================
+	// 握持信息唯一来源于 handedType，家族信息唯一来源于 family。
+	// 两者都通过 Item.checkDerivedTag 统一派生，不再覆写 hasTag/getAllTags 等 4 个方法，
+	// 消除"写进 tags 集合却查不到 / removeTag 永远 false"的双重真相。
 
+	/** 武器家族，各武器在实例初始化块中赋值。 */
+	public WeaponFamily family = WeaponFamily.NONE;
+
+	/** 握持标签（由 handedType 派生）。 */
 	public ItemTag derivedHandTag() {
 		switch (handedType) {
 			case TWO_HANDED: return ItemTag.TWOHAND;
@@ -93,61 +96,16 @@ public class MeleeWeapon extends Weapon {
 	}
 
 	@Override
-	public boolean hasTag(ItemTag tag) {
+	protected boolean checkDerivedTag(ItemTag tag) {
+		// 握持标签
 		if (ItemTag.HAND_TAGS.contains(tag)) {
 			return derivedHandTag() == tag;
 		}
-		return super.hasTag(tag);
-	}
-
-	@Override
-	public boolean hasAnyTag(ItemTag... tagsToCheck) {
-		for (ItemTag tag : tagsToCheck) {
-			if (hasTag(tag)) return true;
+		// 家族标签（SWORD_SYSTEM 等）
+		if (family != null && family.tag() == tag) {
+			return true;
 		}
 		return false;
-	}
-
-	@Override
-	public boolean hasAllTags(ItemTag... tagsToCheck) {
-		for (ItemTag tag : tagsToCheck) {
-			if (!hasTag(tag)) return false;
-		}
-		return true;
-	}
-
-	@Override
-	public List<ItemTag> getVisibleTags() {
-		List<ItemTag> visible = new ArrayList<>();
-		if (tags != null) {
-			for (ItemTag tag : tags) {
-				if (tag.isVisible() && !ItemTag.HAND_TAGS.contains(tag)) {
-					visible.add(tag);
-				}
-			}
-		}
-		ItemTag handTag = derivedHandTag();
-		if (handTag != null && handTag.isVisible() && !visible.contains(handTag)) {
-			visible.add(handTag);
-		}
-		return visible;
-	}
-
-	@Override
-	public EnumSet<ItemTag> getAllTags() {
-		EnumSet<ItemTag> all = EnumSet.noneOf(ItemTag.class);
-		if (tags != null) {
-			for (ItemTag tag : tags) {
-				if (!ItemTag.HAND_TAGS.contains(tag)) {
-					all.add(tag);
-				}
-			}
-		}
-		ItemTag handTag = derivedHandTag();
-		if (handTag != null) {
-			all.add(handTag);
-		}
-		return all;
 	}
 
 	@Override

@@ -701,7 +701,12 @@ public class Item implements Bundlable {
 				if (tags == null) tags = EnumSet.noneOf(ItemTag.class);
 				for (String tagName : tagNames) {
 					try {
-						tags.add(ItemTag.valueOf(tagName));
+						ItemTag tag = ItemTag.valueOf(tagName);
+						// 派生标签（握持/家族）由 checkDerivedTag 统一提供，
+						// 旧存档里残留的这些标签会被自然丢弃。
+						if (!checkDerivedTag(tag)) {
+							tags.add(tag);
+						}
 					} catch (IllegalArgumentException e) {
 						// 忽略无效的标签名称（兼容旧版本/已删除的标签）
 					}
@@ -862,62 +867,60 @@ public class Item implements Bundlable {
 	}
 
 	/**
-	 * 检查物品是否有特定标签
-	 * @param tag 要检查的标签
-	 * @return 如果标签存在返回 true
+	 * 派生标签钩子：子类可覆写，表示"逻辑上拥有、但不必写进 tags 集合"的标签。
+	 *
+	 * <p>这样标签只有一个真相来源：存储标签在 tags 集合里，派生标签由子类按字段计算。
+	 * 过去 MeleeWeapon 直接覆写 hasTag/getAllTags 等 4 个方法来注入握持标签，
+	 * 导致 addTag(ONEHAND) 写进集合却查不到、removeTag 永远返回 false 的双重真相。
 	 */
-	public boolean hasTag(ItemTag tag) {
-		return tags != null && tags.contains(tag);
+	protected boolean checkDerivedTag(ItemTag tag) {
+		return false;
 	}
 
-	/**
-	 * 检查物品是否有任意一个指定标签
-	 * @param tagsToCheck 要检查的标签数组
-	 * @return 如果存在任意一个标签返回 true
-	 */
+	/** 检查物品是否有特定标签（包含派生标签） */
+	public boolean hasTag(ItemTag tag) {
+		return tag != null && ((tags != null && tags.contains(tag)) || checkDerivedTag(tag));
+	}
+
+	/** 检查物品是否有任意一个指定标签 */
 	public boolean hasAnyTag(ItemTag... tagsToCheck) {
-		if (tags == null) return false;
+		if (tagsToCheck == null) return false;
 		for (ItemTag tag : tagsToCheck) {
-			if (tags.contains(tag)) return true;
+			if (hasTag(tag)) return true;
 		}
 		return false;
 	}
 
-	/**
-	 * 检查物品是否同时拥有所有指定标签
-	 * @param tagsToCheck 要检查的标签数组
-	 * @return 如果拥有所有标签返回 true
-	 */
+	/** 检查物品是否同时拥有所有指定标签 */
 	public boolean hasAllTags(ItemTag... tagsToCheck) {
-		if (tags == null) return false;
+		if (tagsToCheck == null) return false;
 		for (ItemTag tag : tagsToCheck) {
-			if (!tags.contains(tag)) return false;
+			if (!hasTag(tag)) return false;
 		}
 		return true;
 	}
 
-	/**
-	 * 获取物品的所有可见标签
-	 * @return 可见标签列表
-	 */
-	public List<ItemTag> getVisibleTags() {
-		List<ItemTag> visible = new ArrayList<>();
+	/** 获取所有标签（合并存储 + 派生，去重且按枚举顺序） */
+	public EnumSet<ItemTag> getAllTags() {
+		EnumSet<ItemTag> all = EnumSet.noneOf(ItemTag.class);
 		if (tags != null) {
 			for (ItemTag tag : tags) {
-				if (tag.isVisible()) {
-					visible.add(tag);
-				}
+				if (!checkDerivedTag(tag)) all.add(tag);
 			}
 		}
-		return visible;
+		for (ItemTag tag : ItemTag.values()) {
+			if (checkDerivedTag(tag)) all.add(tag);
+		}
+		return all;
 	}
 
-	/**
-	 * 获取物品的所有标签(包括可见和隐藏标签)
-	 * @return 所有标签的副本
-	 */
-	public EnumSet<ItemTag> getAllTags() {
-		return tags != null ? EnumSet.copyOf(tags) : EnumSet.noneOf(ItemTag.class);
+	/** 获取所有可见标签 */
+	public List<ItemTag> getVisibleTags() {
+		List<ItemTag> visible = new ArrayList<>();
+		for (ItemTag tag : getAllTags()) {
+			if (tag.isVisible()) visible.add(tag);
+		}
+		return visible;
 	}
 
 	/**

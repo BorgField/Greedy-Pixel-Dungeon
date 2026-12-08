@@ -33,6 +33,8 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 public class Quarterstaff extends MeleeWeapon {
 
 	{
+		family = WeaponFamily.BLUNT;
+
 		image = ItemSpriteSheet.QUARTERSTAFF;
 		hitSound = Assets.Sounds.HIT_CRUSH;
 		hitSoundPitch = 1f;

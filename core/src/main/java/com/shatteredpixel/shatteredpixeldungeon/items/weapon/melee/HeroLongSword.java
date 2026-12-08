@@ -17,6 +17,8 @@ public class HeroLongSword extends MeleeWeapon {
     private int augments = 0;
 
     {
+        family = WeaponFamily.SWORD;
+
         image = ItemSpriteSheet.LONGSWORD;
         hitSound = Assets.Sounds.HIT_SLASH;
         hitSoundPitch = 1f;

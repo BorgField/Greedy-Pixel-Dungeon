@@ -50,7 +50,7 @@ public class Rapier extends MeleeWeapon {
 		tier = 1;
 
 		bones = false;
-		addTags(ItemTag.SWORD_SYSTEM);
+		family = WeaponFamily.SWORD;
 	}
 
 	@Override

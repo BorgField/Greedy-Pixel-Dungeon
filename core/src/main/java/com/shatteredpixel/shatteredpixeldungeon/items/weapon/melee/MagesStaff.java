@@ -69,6 +69,8 @@ public class MagesStaff extends MeleeWeapon {
 	private static final float STAFF_SCALE_FACTOR = 0.75f;
 
 	{
+		family = WeaponFamily.BLUNT;
+
 		image = ItemSpriteSheet.MAGES_STAFF;
 		hitSound = Assets.Sounds.HIT;
 		hitSoundPitch = 1.1f;

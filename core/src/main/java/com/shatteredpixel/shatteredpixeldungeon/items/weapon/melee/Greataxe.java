@@ -44,7 +44,7 @@ public class Greataxe extends MeleeWeapon {
 
 		tier = 5;
 		handedType = HandedType.TWO_HANDED;
-		addTags(ItemTag.AXE_SYSTEM);
+		family = WeaponFamily.AXE;
 	}
 
 	@Override

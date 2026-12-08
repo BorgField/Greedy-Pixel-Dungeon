@@ -38,7 +38,7 @@ public class AssassinsBlade extends MeleeWeapon {
 
 		tier = 4;
 		handedType = HandedType.DUAL_PURPOSE;
-		addTags(ItemTag.DAGGER_SYSTEM);
+		family = WeaponFamily.DAGGER;
 	}
 
 	@Override

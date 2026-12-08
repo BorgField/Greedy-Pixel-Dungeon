@@ -39,7 +39,7 @@ public class Gloves extends MeleeWeapon {
 		
 		bones = false;
 		handedType = HandedType.TWO_HANDED;
-		addTags(ItemTag.UNARMED_SYSTEM);
+		family = WeaponFamily.UNARMED;
 	}
 
 	@Override

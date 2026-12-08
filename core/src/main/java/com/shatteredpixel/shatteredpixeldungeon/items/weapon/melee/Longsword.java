@@ -37,7 +37,7 @@ public class Longsword extends MeleeWeapon {
 
 		tier = 4;
 		handedType = HandedType.DUAL_PURPOSE;
-		addTags(ItemTag.SWORD_SYSTEM);
+		family = WeaponFamily.SWORD;
 	}
 
 	@Override

@@ -37,7 +37,7 @@ public class WarScythe extends MeleeWeapon {
 		tier = 5;
 		ACC = 0.8f; //20% penalty to accuracy
 		handedType = HandedType.TWO_HANDED;
-		addTags(ItemTag.SCYTHE_SYSTEM);
+		family = WeaponFamily.SCYTHE;
 	}
 
 	@Override

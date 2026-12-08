@@ -37,7 +37,7 @@ public class Dirk extends MeleeWeapon {
 		hitSoundPitch = 1f;
 
 		tier = 2;
-		addTags(ItemTag.DAGGER_SYSTEM);
+		family = WeaponFamily.DAGGER;
 	}
 
 	@Override

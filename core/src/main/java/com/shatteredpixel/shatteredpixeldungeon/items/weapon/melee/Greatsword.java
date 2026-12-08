@@ -37,7 +37,7 @@ public class Greatsword extends MeleeWeapon {
 
 		tier = 5;
 		handedType = HandedType.TWO_HANDED;
-		addTags(ItemTag.SWORD_SYSTEM);
+		family = WeaponFamily.SWORD;
 	}
 
 	@Override

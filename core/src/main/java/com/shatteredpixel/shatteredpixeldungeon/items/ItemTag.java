@@ -35,7 +35,8 @@ import java.util.Set;
  * - 运行时效果（词条）不挂在标签上，而是挂在物品实例的词条数据上（见后续的 Affix 模型），
  *   避免"同一种武器共享同一套效果"的问题；
  * - 握持标签（ONEHAND/TWOHAND/DUALHAND/OFFHAND）由 MeleeWeapon.handedType 派生，
- *   不要手动 addTag。
+ *   家族标签（SWORD_SYSTEM 等）由 MeleeWeapon.family 派生，两者都通过
+ *   Item.checkDerivedTag 统一提供，不要手动 addTag。
  *
  * 使用示例:
  * - item.hasTag(ItemTag.SWORD_SYSTEM)       // 检查是否有标签
