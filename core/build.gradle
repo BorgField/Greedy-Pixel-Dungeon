@@ -6,4 +6,23 @@ sourceCompatibility = targetCompatibility = appJavaCompatibility
 dependencies {
     api project(':SPD-classes')
     implementation project(':services')
+
+    // 事件系统：注解只在编译期可见，处理器只走 annotationProcessor，
+    // 不要放进 implementation，否则 JavaPoet/auto-service 会被打进运行时 classpath
+    implementation project(':event-annotations')
+    annotationProcessor project(':event-processor')
+
+    implementation 'cat.ereza:customactivityoncrash:2.2.0'
+
+    // 纯 JVM 逻辑测试（无 GL / 无引擎上下文）：gradlew :core:test
+    testImplementation 'junit:junit:4.13.2'
+}
+
+test {
+    useJUnit()
+    testLogging {
+        events "passed", "skipped", "failed"
+        exceptionFormat "full"
+        showStandardStreams = true
+    }
 }

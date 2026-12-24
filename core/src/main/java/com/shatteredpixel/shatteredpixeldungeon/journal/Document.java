@@ -200,6 +200,8 @@ public enum Document {
 					return Icons.get(Icons.MAGNIFY);
 				case "Strength":
 					return new ItemSprite( ItemSpriteSheet.GREATAXE );
+				case "MultiWielding":
+					return new ItemSprite( ItemSpriteSheet.SAI );
 				case "Upgrades":
 					return new ItemSprite( ItemSpriteSheet.RING_EMERALD );
 				case "Looting":
@@ -252,6 +254,7 @@ public enum Document {
 	public static final String GUIDE_DIEING         = "Dieing";
 
 	public static final String GUIDE_SEARCHING      = "Searching";
+	public static final String GUIDE_MULTIWIELDING  = "MultiWielding";
 
 	public static final String KING_ATTRITION       = "attrition";
 
@@ -269,6 +272,7 @@ public enum Document {
 		//given in sewers
 		ADVENTURERS_GUIDE.pagesStates.put(GUIDE_SEARCHING,      debug ? READ : NOT_FOUND);
 		ADVENTURERS_GUIDE.pagesStates.put("Strength",           debug ? READ : NOT_FOUND);
+		ADVENTURERS_GUIDE.pagesStates.put("MultiWielding",      debug ? READ : NOT_FOUND);
 		ADVENTURERS_GUIDE.pagesStates.put("Upgrades",           debug ? READ : NOT_FOUND);
 		ADVENTURERS_GUIDE.pagesStates.put("Looting",            debug ? READ : NOT_FOUND);
 		ADVENTURERS_GUIDE.pagesStates.put("Levelling",          debug ? READ : NOT_FOUND);
@@ -286,6 +290,7 @@ public enum Document {
 		ALCHEMY_GUIDE.pagesStates.put("Weapons",                debug ? READ : NOT_FOUND);
 		ALCHEMY_GUIDE.pagesStates.put("Brews_Elixirs",          debug ? READ : NOT_FOUND);
 		ALCHEMY_GUIDE.pagesStates.put("Spells",                 debug ? READ : NOT_FOUND);
+		ALCHEMY_GUIDE.pagesStates.put("Mini_Potions",           debug ? READ : NOT_FOUND);
 
 		INTROS.pagesStates.put("Dungeon",                       READ);
 		INTROS.pagesStates.put("Sewers",                        debug ? READ : NOT_FOUND);

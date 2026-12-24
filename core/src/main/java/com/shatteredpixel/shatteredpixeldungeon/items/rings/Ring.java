@@ -137,6 +137,7 @@ public class Ring extends KindofMisc {
 	public boolean doUnequip( Hero hero, boolean collect, boolean single ) {
 		if (super.doUnequip( hero, collect, single )) {
 
+			clearMods(hero);             // ← 与 doEquip 的 applyMods 成对
 			if (buff != null) {
 				buff.detach();
 				buff = null;

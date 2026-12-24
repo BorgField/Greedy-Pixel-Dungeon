@@ -38,6 +38,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.HolyWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.ItemTag;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRecharging;
@@ -62,6 +63,79 @@ import java.util.ArrayList;
 public class MeleeWeapon extends Weapon {
 
 	public static String AC_ABILITY = "ABILITY";
+	public enum HandedType {
+		ONE_HANDED,			// 单手
+		TWO_HANDED,			// 双手
+		DUAL_PURPOSE,		// 两用
+		OFF_HAND			// 副武器
+	}
+
+	public HandedType handedType = HandedType.ONE_HANDED;
+
+	public boolean isTwoHanded() {
+		return handedType == HandedType.TWO_HANDED;
+	}
+
+	// ==================== 派生标签 ====================
+	// 握持信息唯一来源于 handedType，家族信息唯一来源于 family。
+	// 两者都通过 Item.checkDerivedTag 统一派生，不再覆写 hasTag/getAllTags 等 4 个方法，
+	// 消除"写进 tags 集合却查不到 / removeTag 永远 false"的双重真相。
+
+	/** 武器家族，各武器在实例初始化块中赋值。 */
+	public WeaponFamily family = WeaponFamily.NONE;
+
+	/** 握持标签（由 handedType 派生）。 */
+	public ItemTag derivedHandTag() {
+		switch (handedType) {
+			case TWO_HANDED: return ItemTag.TWOHAND;
+			case DUAL_PURPOSE: return ItemTag.DUALHAND;
+			case OFF_HAND: return ItemTag.OFFHAND;
+			case ONE_HANDED:
+			default: return ItemTag.ONEHAND;
+		}
+	}
+
+	@Override
+	protected boolean checkDerivedTag(ItemTag tag) {
+		// 握持标签
+		if (ItemTag.HAND_TAGS.contains(tag)) {
+			return derivedHandTag() == tag;
+		}
+		// 家族标签（SWORD_SYSTEM 等）
+		if (family != null && family.tag() == tag) {
+			return true;
+		}
+		return false;
+	}
+
+	@Override
+	protected void initTags() {
+		super.initTags();
+		addTag(ItemTag.WEAPON_SYSTEM);
+		addTag(ItemTag.MELEE);
+	}
+
+	// 检查 DUAL_PURPOSE 武器是否以双手模式装备（同组另一槽为空）
+	public boolean isDualTwoHanded(Hero hero) {
+		if (handedType != HandedType.DUAL_PURPOSE) {
+			return isTwoHanded();
+		}
+		if (hero == null || hero.belongings == null) {
+			return false;
+		}
+
+		// 第一组：只剩自己一把 → 双手；两把都在 → 双持。
+		// 旧实现固定判断 weapon2/weapon4 是否为空，
+		// 当这把武器本身就装备在副手槽时永远返回 false。
+		if (this == hero.belongings.weapon || this == hero.belongings.weapon2) {
+			return hero.belongings.weapon == null || hero.belongings.weapon2 == null;
+		}
+		if (this == hero.belongings.weapon3 || this == hero.belongings.weapon4) {
+			return hero.belongings.weapon3 == null || hero.belongings.weapon4 == null;
+		}
+		return false;
+	}
+
 
 	@Override
 	public void activate(Char ch) {
@@ -149,6 +223,32 @@ public class MeleeWeapon extends Weapon {
 	}
 
 	//leave null for no targeting
+	@Override
+	public boolean doEquip(Hero hero) {
+		if (super.doEquip(hero)){
+			ActionIndicator.refresh();
+			return true;
+		}
+		return false;
+	}
+
+	@Override
+	public boolean equipSecondary(Hero hero) {
+		if (super.equipSecondary(hero)){
+			ActionIndicator.refresh();
+			return true;
+		}
+		return false;
+	}
+
+	@Override
+	public boolean doUnequip(Hero hero, boolean collect, boolean single) {
+		if (super.doUnequip(hero, collect, single)){
+			ActionIndicator.refresh();
+			return true;
+		}
+		return false;
+	}
 	public String targetingPrompt(){
 		return null;
 	}
@@ -269,15 +369,29 @@ public class MeleeWeapon extends Weapon {
 	@Override
 	public int buffedLvl() {
 		if (!evaluatingTwinUpgrades && Dungeon.hero != null && isEquipped(Dungeon.hero) && Dungeon.hero.hasTalent(Talent.TWIN_UPGRADES)){
+			// 检查所有武器槽位（含双持槽位2/3/4与冠军副武器槽）
+			KindOfWeapon[] equipped = {
+					Dungeon.hero.belongings.weapon(),
+					Dungeon.hero.belongings.weapon2(),
+					Dungeon.hero.belongings.weapon3(),
+					Dungeon.hero.belongings.weapon4(),
+					Dungeon.hero.belongings.secondWep()
+			};
 			KindOfWeapon other = null;
-			if (Dungeon.hero.belongings.weapon() != this) other = Dungeon.hero.belongings.weapon();
-			if (Dungeon.hero.belongings.secondWep() != this) other = Dungeon.hero.belongings.secondWep();
+			int otherLevel = -1;
+			for (KindOfWeapon w : equipped) {
+				if (w != null && w != this && w instanceof MeleeWeapon){
+					evaluatingTwinUpgrades = true;
+					int lvl = w.buffedLvl();
+					evaluatingTwinUpgrades = false;
+					if (lvl > otherLevel){
+						otherLevel = lvl;
+						other = w;
+					}
+				}
+			}
 
-			if (other instanceof MeleeWeapon) {
-				evaluatingTwinUpgrades = true;
-				int otherLevel = other.buffedLvl();
-				evaluatingTwinUpgrades = false;
-
+			if (other != null) {
 				//weaker weapon needs to be 2/1/0 tiers lower, based on talent level
 				if ((tier + (3 - Dungeon.hero.pointsInTalent(Talent.TWIN_UPGRADES))) <= ((MeleeWeapon) other).tier
 						&& otherLevel > super.buffedLvl()) {

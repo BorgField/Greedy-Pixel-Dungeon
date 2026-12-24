@@ -1,40 +1,41 @@
 buildscript {
     repositories {
+        maven { url 'https://maven.aliyun.com/repository/google' }
+        maven { url 'https://maven.aliyun.com/repository/public' }
         google()
         mavenCentral()
-        maven {
-            url = uri("https://storage.googleapis.com/r8-releases/raw")
-        }
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.9.1'
+        classpath 'com.android.tools.build:gradle:8.11.1'
+//        classpath 'com.google.gms:google-services:4.3.13'
+//        classpath 'com.google.firebase:firebase-crashlytics-gradle:2.9.1'
     }
 }
 
 allprojects {
 
     ext {
-        appName = 'Shattered Pixel Dungeon'
-        appPackageName = 'com.shatteredpixel.shatteredpixeldungeon'
+        appName = 'Greedy Pixel Dungeon'
+        appPackageName = 'com.fieldpixel.greedypixeldungeon'
 
-        appVersionCode = 846
-        appVersionName = '3.1.0'
+        appVersionCode = 251001
+        appVersionName = '0.0.1'
 
         appJavaCompatibility = JavaVersion.VERSION_1_8
 
-        appAndroidCompileSDK = 35   //Android 15
-        appAndroidMinSDK = 14       //Android 4.0
-        //significant layout management changes required for API 35+ as edge-to-edge is forced on
-        //will do this at the same time as dropping support for Android 4.4- (later in 2025)
-        appAndroidTargetSDK = 34    //Android 14
+        appAndroidCompileSDK = 33
+        appAndroidMinSDK = 19 //14
+        appAndroidTargetSDK = 33
 
         gdxVersion = '1.12.1'
-        gdxControllersVersion = '2.2.4-SNAPSHOT'
+        gdxControllersVersion = '2.2.4'
         robovmVersion = '2.3.21'
     }
     version = appVersionName
 
     repositories {
+        maven { url 'https://maven.aliyun.com/repository/google' }
+        maven { url 'https://maven.aliyun.com/repository/public' }
         google()
         mavenCentral()
         maven { url 'https://oss.sonatype.org/content/repositories/snapshots' }

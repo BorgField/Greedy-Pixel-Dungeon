@@ -63,6 +63,8 @@ public class Buff extends Actor {
 	public HashSet<Class> immunities() {
 		return new HashSet<>(immunities);
 	}
+
+	public float visionModifier() { return 0f;}
 	
 	public boolean attachTo( Char target ) {
 
@@ -73,6 +75,7 @@ public class Buff extends Actor {
 		this.target = target;
 
 		if (target.add( this )){
+			applyMods();                     // ← 属性修正在挂载成功后才注册
 			if (target.sprite != null) fx( true );
 			return true;
 		} else {
@@ -82,9 +85,16 @@ public class Buff extends Actor {
 	}
 	
 	public void detach() {
+		if (target != null) clearMods();     // ← 与 applyMods 成对，防止残留
 		if (target.remove( this ) && target.sprite != null) fx( false );
 	}
-	
+
+	/** 把本 buff 的属性修正注册到 target.mods。子类覆写；默认无修正。 */
+	protected void applyMods() {}
+
+	/** 撤销本 buff 注册的全部修正。子类覆写。 */
+	protected void clearMods() {}
+
 	@Override
 	public boolean act() {
 		diactivate();
@@ -203,6 +213,14 @@ public class Buff extends Actor {
 	public static void detach( Char target, Class<? extends Buff> cl ) {
 		for ( Buff b : target.buffs( cl )){
 			b.detach();
+		}
+	}
+
+	public static void reduce(Char target, Class<? extends Buff> buffClass, float reduce) {
+		Buff buff = target.buff(buffClass);
+		if (buff != null) {
+			float remainingTime = buff.visualcooldown();
+			buff.spend(-reduce * remainingTime * target.resist(buffClass));
 		}
 	}
 }

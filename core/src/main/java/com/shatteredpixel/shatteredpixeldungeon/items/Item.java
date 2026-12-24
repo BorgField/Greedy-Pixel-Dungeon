@@ -33,7 +33,10 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Degrade;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
+import com.shatteredpixel.shatteredpixeldungeon.events.ItemPickupEvent;
+import com.shatteredpixel.shatteredpixeldungeon.events.EventManager;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.TippedDart;
@@ -51,11 +54,15 @@ import com.watabou.noosa.particles.Emitter;
 import com.watabou.utils.Bundlable;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Callback;
+import com.watabou.utils.DeviceCompat;
 import com.watabou.utils.Reflection;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.List;
 
 public class Item implements Bundlable {
 
@@ -99,6 +106,10 @@ public class Item implements Bundlable {
 
 	public int customNoteID = -1;
 	
+	// 物品标签系统 (使用 EnumSet 存储)
+	// protected: MeleeWeapon 覆写查询方法时需要访问
+	protected EnumSet<ItemTag> tags;
+	
 	public static final Comparator<Item> itemComparator = new Comparator<Item>() {
 		@Override
 		public int compare( Item lhs, Item rhs ) {
@@ -127,6 +138,10 @@ public class Item implements Bundlable {
 			GameScene.pickUp( this, pos );
 			Sample.INSTANCE.play( Assets.Sounds.ITEM );
 			hero.spendAndNext( TIME_TO_PICK_UP );
+			
+			// 发布物品拾取事件
+			EventManager.emit(new ItemPickupEvent(hero, this));
+			
 			return true;
 			
 		} else {
@@ -137,12 +152,22 @@ public class Item implements Bundlable {
 	public void doDrop( Hero hero ) {
 		hero.spendAndNext(TIME_TO_DROP);
 		int pos = hero.pos;
-		Dungeon.level.drop(detachAll(hero.belongings.backpack), pos).sprite.drop(pos);
+		Item droppedItem = detachAll(hero.belongings.backpack);
+		Dungeon.level.drop(droppedItem, pos).sprite.drop(pos);
+		
 	}
 
 	//resets an item's properties, to ensure consistency between runs
 	public void reset(){
 		keptThoughLostInvent = false;
+	}
+
+	public Item() {
+		initTags();
+	}
+
+	protected void initTags() {
+		// 基类不添加任何标签，由子类决定
 	}
 
 	public boolean keptThroughLostInventory(){
@@ -442,8 +467,12 @@ public class Item implements Bundlable {
 	}
 	
 	public boolean isUpgradable() {
-		return true;
-	}
+        return !banUpgraded;
+    }
+
+	public boolean isBanUpgraded() { return banUpgraded;}
+	public void setBanUpgraded(boolean value) { banUpgraded = value;}
+	private boolean banUpgraded = false;
 	
 	public boolean isIdentified() {
 		return levelKnown && cursedKnown;
@@ -527,11 +556,39 @@ public class Item implements Bundlable {
 			}
 		}
 
-		return desc();
+		String info = desc();
+		
+		// 在物品描述后附加可见标签（Ⅶ...Ⅶ 为青色高亮标记，每个词条前带 # 标识）
+		List<ItemTag> visibleTags = getVisibleTags();
+		if (!visibleTags.isEmpty()) {
+			info += "\n\n";
+			StringBuilder tagLine = new StringBuilder();
+			for (int i = 0; i < visibleTags.size(); i++) {
+				// 词条之间用两个空格分隔（原先这里是一条空语句，所有词条会挤在一起）
+				if (i > 0) tagLine.append("  ");
+				tagLine.append("Ⅶ #").append(getTagDescription(visibleTags.get(i))).append("Ⅶ ");
+			}
+			info += tagLine;
+		}
+		
+		return info;
 	}
 	
 	public String desc() {
-		return Messages.get(this, "desc");
+		return Messages.get(this, "desc")
+				+(isBanUpgraded() ? "\n\n" + Messages.get(Scroll.class, "copyBan_desc") : "");
+	}
+
+	protected String getTagDescription(ItemTag tag) {
+		// key 即枚举的 i18nKey（items.tag.<name小写>）
+		String desc = Messages.get((Class)null, tag.getI18nKey());
+		
+		// 如果没有特定描述，使用默认格式
+		if (desc == null || (!desc.isEmpty() && desc.startsWith("!"))) {
+			desc = Messages.get((Class)null, "items.tag.default", tag.getDisplayName());
+		}
+		
+		return desc;
 	}
 	
 	public int quantity() {
@@ -582,6 +639,8 @@ public class Item implements Bundlable {
 	private static final String QUICKSLOT		= "quickslotpos";
 	private static final String KEPT_LOST       = "kept_lost";
 	private static final String CUSTOM_NOTE_ID = "custom_note_id";
+	private static final String BAN_UPGRADED   = "ban_upgraded";
+	private static final String TAGS           = "tags";
 	
 	@Override
 	public void storeInBundle( Bundle bundle ) {
@@ -595,6 +654,16 @@ public class Item implements Bundlable {
 		}
 		bundle.put( KEPT_LOST, keptThoughLostInvent );
 		if (customNoteID != -1)     bundle.put(CUSTOM_NOTE_ID, customNoteID);
+		bundle.put(BAN_UPGRADED, banUpgraded);
+		
+		// 保存所有标签（包括可见和隐藏标签）
+		if (tags != null && !tags.isEmpty()) {
+			ArrayList<String> tagNames = new ArrayList<>();
+			for (ItemTag tag : tags) {
+				tagNames.add(tag.name());
+			}
+			bundle.put(TAGS, tagNames.toArray(new String[0]));
+		}
 	}
 	
 	@Override
@@ -621,6 +690,29 @@ public class Item implements Bundlable {
 
 		keptThoughLostInvent = bundle.getBoolean( KEPT_LOST );
 		if (bundle.contains(CUSTOM_NOTE_ID))    customNoteID = bundle.getInt(CUSTOM_NOTE_ID);
+		banUpgraded = bundle.getBoolean(BAN_UPGRADED);
+		
+		// 恢复标签：直接写入集合，不走 addTag()。
+		// 反序列化阶段不应触发任何运行时逻辑（UI 刷新、词条副作用），
+		// 否则读档会重复执行"获得标签"的行为。
+		if (bundle.contains(TAGS)) {
+			String[] tagNames = bundle.getStringArray(TAGS);
+			if (tagNames != null && tagNames.length > 0) {
+				if (tags == null) tags = EnumSet.noneOf(ItemTag.class);
+				for (String tagName : tagNames) {
+					try {
+						ItemTag tag = ItemTag.valueOf(tagName);
+						// 派生标签（握持/家族）由 checkDerivedTag 统一提供，
+						// 旧存档里残留的这些标签会被自然丢弃。
+						if (!checkDerivedTag(tag)) {
+							tags.add(tag);
+						}
+					} catch (IllegalArgumentException e) {
+						// 忽略无效的标签名称（兼容旧版本/已删除的标签）
+					}
+				}
+			}
+		}
 	}
 
 	public int targetingPos( Hero user, int dst ){
@@ -717,4 +809,129 @@ public class Item implements Bundlable {
 			return Messages.get(Item.class, "prompt");
 		}
 	};
+
+	// ==================== 标签系统 ====================
+
+	/**
+	 * 获取标签集合(懒加载)
+	 * @return 标签集合实例
+	 */
+	private EnumSet<ItemTag> getTagsSet() {
+		if (tags == null) {
+			tags = EnumSet.noneOf(ItemTag.class);
+		}
+		return tags;
+	}
+	
+	/**
+	 * 给物品添加标签
+	 * @param tag 要添加的标签
+	 */
+	public void addTag(ItemTag tag) {
+		if (tag == null) return;
+		if (getTagsSet().add(tag)) {
+			updateQuickslot();
+		}
+	}
+
+	/**
+	 * 批量添加多个标签(优化版,只触发一次UI更新)
+	 * @param tagsToAdd 要添加的标签数组
+	 */
+	public void addTags(ItemTag... tagsToAdd) {
+		if (tagsToAdd == null || tagsToAdd.length == 0) return;
+		boolean anyAdded = false;
+		for (ItemTag tag : tagsToAdd) {
+			if (tag != null && getTagsSet().add(tag)) {
+				anyAdded = true;
+			}
+		}
+		// 只在有标签被添加时才更新UI
+		if (anyAdded) {
+			updateQuickslot();
+		}
+	}
+
+	/**
+	 * 从物品中移除标签
+	 * @param tag 要移除的标签
+	 * @return 如果标签被移除返回 true，如果不存在返回 false
+	 */
+	public boolean removeTag(ItemTag tag) {
+		if (tags == null) return false;
+		boolean removed = tags.remove(tag);
+		if (removed) {
+			updateQuickslot();
+		}
+		return removed;
+	}
+
+	/**
+	 * 派生标签钩子：子类可覆写，表示"逻辑上拥有、但不必写进 tags 集合"的标签。
+	 *
+	 * <p>这样标签只有一个真相来源：存储标签在 tags 集合里，派生标签由子类按字段计算。
+	 * 过去 MeleeWeapon 直接覆写 hasTag/getAllTags 等 4 个方法来注入握持标签，
+	 * 导致 addTag(ONEHAND) 写进集合却查不到、removeTag 永远返回 false 的双重真相。
+	 */
+	protected boolean checkDerivedTag(ItemTag tag) {
+		return false;
+	}
+
+	/** 检查物品是否有特定标签（包含派生标签） */
+	public boolean hasTag(ItemTag tag) {
+		return tag != null && ((tags != null && tags.contains(tag)) || checkDerivedTag(tag));
+	}
+
+	/** 检查物品是否有任意一个指定标签 */
+	public boolean hasAnyTag(ItemTag... tagsToCheck) {
+		if (tagsToCheck == null) return false;
+		for (ItemTag tag : tagsToCheck) {
+			if (hasTag(tag)) return true;
+		}
+		return false;
+	}
+
+	/** 检查物品是否同时拥有所有指定标签 */
+	public boolean hasAllTags(ItemTag... tagsToCheck) {
+		if (tagsToCheck == null) return false;
+		for (ItemTag tag : tagsToCheck) {
+			if (!hasTag(tag)) return false;
+		}
+		return true;
+	}
+
+	/** 获取所有标签（合并存储 + 派生，去重且按枚举顺序） */
+	public EnumSet<ItemTag> getAllTags() {
+		EnumSet<ItemTag> all = EnumSet.noneOf(ItemTag.class);
+		if (tags != null) {
+			for (ItemTag tag : tags) {
+				if (!checkDerivedTag(tag)) all.add(tag);
+			}
+		}
+		for (ItemTag tag : ItemTag.values()) {
+			if (checkDerivedTag(tag)) all.add(tag);
+		}
+		return all;
+	}
+
+	/** 获取所有可见标签 */
+	public List<ItemTag> getVisibleTags() {
+		List<ItemTag> visible = new ArrayList<>();
+		for (ItemTag tag : getAllTags()) {
+			if (tag.isVisible()) visible.add(tag);
+		}
+		return visible;
+	}
+
+	/**
+	 * 清空物品的所有标签
+	 */
+	public void clearTags() {
+		if (tags != null) {
+			tags.clear();
+		}
+		updateQuickslot();
+	}
+
+	// ==================== 标签系统 ====================
 }

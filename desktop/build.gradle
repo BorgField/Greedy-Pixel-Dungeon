@@ -28,6 +28,33 @@ task debug(type: JavaExec) {
     }
 }
 
+// 引擎内 AI 自动测试（隐藏窗口，隔离存档）
+// 用法：gradlew :desktop:aitest -Pscenario=boot|gen [-PtimeoutSec=90] [-Preport=...]
+task aitest(type: JavaExec) {
+    group = 'verification'
+    description = 'Runs an in-engine AI test scenario with a hidden window and writes a JSON report.'
+    classpath = sourceSets.main.runtimeClasspath
+    main = appMainClass
+
+    def aiScenario = project.findProperty('scenario') ?: 'boot'
+    def aiTimeout = project.findProperty('timeoutSec') ?: '90'
+    def aiReport = project.findProperty('report') ? file(project.findProperty('report')) : file("$buildDir/aitest/${aiScenario}-report.json")
+    def aiHome = file("$buildDir/aitest/home")
+
+    systemProperty 'Specification-Title', appName
+    systemProperty 'Implementation-Title', appPackageName
+    systemProperty 'Specification-Version', appVersionName + "-INDEV"
+    systemProperty 'Implementation-Version', appVersionCode
+    systemProperty 'shpd.aitest', aiScenario
+    systemProperty 'shpd.aitest.out', aiReport.absolutePath
+    systemProperty 'shpd.aitest.home', aiHome.absolutePath
+    systemProperty 'shpd.aitest.timeoutSec', aiTimeout
+
+    doLast {
+        println "[aitest] report: ${aiReport.absolutePath}"
+    }
+}
+
 task release(type: Jar) {
     //FIXME this is now needed as of gradle 7.0, due to our weird sourceSets setup. Should see if there's a better way to do this
     setDuplicatesStrategy(DuplicatesStrategy.EXCLUDE)

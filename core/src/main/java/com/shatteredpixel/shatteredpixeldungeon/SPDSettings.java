@@ -57,6 +57,11 @@ public class SPDSettings extends GameSettings {
 	public static final String KEY_GRID 	    = "visual_grid";
 	public static final String KEY_CAMERA_FOLLOW= "camera_follow";
 	public static final String KEY_SCREEN_SHAKE = "screen_shake";
+	private static final String KEY_DARK	= "dark_ui";
+	private static final String KEY_ItemsUI	= "items_ui";
+
+	private static final String KEY_StatsUI	= "stats_ui";
+
 	
 	public static void fullscreen( boolean value ) {
 		put( KEY_FULLSCREEN, value );
@@ -212,7 +217,7 @@ public class SPDSettings extends GameSettings {
 
 	public static boolean systemFont(){
 		return getBoolean(KEY_SYSTEMFONT,
-				(language() == Languages.KOREAN || language() == Languages.CHINESE || language() == Languages.JAPANESE));
+				(language() == Languages.CHINESE ));
 	}
 
 	public static void vibration(boolean value){
@@ -235,6 +240,7 @@ public class SPDSettings extends GameSettings {
 	
 	public static final String KEY_LAST_CLASS	= "last_class";
 	public static final String KEY_CHALLENGES	= "challenges";
+	public static final String KEY_DLCSETTINGS  = "dlc_settings";
 	public static final String KEY_CUSTOM_SEED	= "custom_seed";
 	public static final String KEY_LAST_DAILY	= "last_daily";
 	public static final String KEY_INTRO		= "intro";
@@ -258,12 +264,19 @@ public class SPDSettings extends GameSettings {
 		return getInt( KEY_LAST_CLASS, 0, 0, 3 );
 	}
 	
-	public static void challenges( int value ) {
+	public static void challenges(int value ) {
 		put( KEY_CHALLENGES, value );
+	}
+	public static void dlcSettings(int dlcValue) {
+		put(KEY_DLCSETTINGS , dlcValue);
 	}
 	
 	public static int challenges() {
 		return getInt( KEY_CHALLENGES, 0, 0, Challenges.MAX_VALUE );
+	}
+
+	public static int dlcSettings() {
+		return getInt( KEY_DLCSETTINGS, 0, 0, Challenges.MAX_VALUE );
 	}
 
 	public static void customSeed( String value ){
@@ -480,5 +493,26 @@ public class SPDSettings extends GameSettings {
 
 	public static int fulLScreenMonitor(){
 		return getInt( KEY_FULLSCREEN_MONITOR, 0 );
+	}
+
+	public static void ClassUI(boolean value) {
+		put( KEY_DARK, value );
+	}
+
+	public static boolean ClassUI() {
+		return getBoolean(KEY_DARK, true);
+	}
+
+	public static void ItemsUI( int value ) {
+		put(KEY_ItemsUI, value);
+	}
+
+	public static int ItemsUI() {
+		return getInt(KEY_ItemsUI, 0, 0, 1);
+	}
+
+	public static void graphicStats(boolean value) { put( KEY_StatsUI, value );}
+
+	public static boolean graphicStats(){return getBoolean(KEY_StatsUI, true);
 	}
 }

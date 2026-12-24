@@ -1,27 +1,56 @@
-# Shattered Pixel Dungeon
+# Greedy Pixel Dungeon
 
-[Shattered Pixel Dungeon](https://shatteredpixel.com/shatteredpd/) is an open-source traditional roguelike dungeon crawler with randomized levels and enemies, and hundreds of items to collect and use. It's based on the [source code of Pixel Dungeon](https://github.com/00-Evan/pixel-dungeon-gradle), by [Watabou](https://www.watabou.ru).
+一个基于 [Shattered Pixel Dungeon](https://github.com/00-Evan/shattered-pixel-dungeon) 的自定义修改版本。
 
-Shattered Pixel Dungeon currently compiles for Android, iOS, and Desktop platforms. You can find official releases of the game on:
+## 📖 项目简介
 
-[![Get it on Google Play](https://shatteredpixel.com/assets/images/badges/gplay.png)](https://play.google.com/store/apps/details?id=com.shatteredpixel.shatteredpixeldungeon)
-[![Download on the App Store](https://shatteredpixel.com/assets/images/badges/appstore.png)](https://apps.apple.com/app/shattered-pixel-dungeon/id1563121109)
-[![Steam](https://shatteredpixel.com/assets/images/badges/steam.png)](https://store.steampowered.com/app/1769170/Shattered_Pixel_Dungeon/)<br>
-[![GOG.com](https://shatteredpixel.com/assets/images/badges/gog.png)](https://www.gog.com/game/shattered_pixel_dungeon)
-[![Itch.io](https://shatteredpixel.com/assets/images/badges/itch.png)](https://shattered-pixel.itch.io/shattered-pixel-dungeon)
-[![Github Releases](https://shatteredpixel.com/assets/images/badges/github.png)](https://github.com/00-Evan/shattered-pixel-dungeon/releases)
+Greedy Pixel Dungeon 是一个专注于**扩展游戏机制**和**增强玩家体验**的地牢探索游戏修改版。在保持原版核心玩法的基础上,添加了新的系统、功能和优化。
 
-If you like this game, please consider [supporting me on Patreon](https://www.patreon.com/ShatteredPixel)!
+## ✨ 主要特性
 
-There is an official blog for this project at [ShatteredPixel.com](https://www.shatteredpixel.com/blog/).
+### 🎮 核心系统
+- **战斗状态追踪系统**: 智能检测战斗状态,脱离战斗后触发特殊效果
+- **事件驱动架构**: 基于发布-订阅模式的事件系统,支持模块化扩展
+- **多平台支持**: Android、Desktop (Windows/Linux/Mac)、iOS
 
-The game also has a translation project hosted on [Transifex](https://www.transifex.com/shattered-pixel/shattered-pixel-dungeon/).
+### 🔧 开发特性
+- **测试模式 (TestMode)**: 开发者工具,方便调试和测试游戏内容
+- **详细的数据查看器**: 实时查看怪物属性、物品信息等
+- **自定义挑战选项**: 通过挑战窗口启用/禁用扩展功能
 
-Note that **this repository does not accept pull requests!** The code here is provided in hopes that others may find it useful for their own projects, not to allow community contribution. Issue reports of all kinds (bug reports, feature requests, etc.) are welcome.
+### 🎯 游戏扩展
+- 新增物品、怪物和游戏机制
+- 优化的用户界面和交互体验
+- 保持与原版 ShatteredPD 的兼容性
 
-If you'd like to work with the code, you can find the following guides in `/docs`:
-- [Compiling for Android.](docs/getting-started-android.md)
-    - **[If you plan to distribute on Google Play please read the end of this guide.](docs/getting-started-android.md#distributing-your-apk)**
-- [Compiling for desktop platforms.](docs/getting-started-desktop.md)
-- [Compiling for iOS.](docs/getting-started-ios.md)
-- [Recommended changes for making your own version.](docs/recommended-changes.md)
+
+## 🤝 贡献
+
+欢迎提交 Issue 和 Pull Request!
+
+1. Fork 本仓库
+2. 创建特性分支 (`git checkout -b feature/AmazingFeature`)
+3. 提交更改 (`git commit -m 'Add some AmazingFeature'`)
+4. 推送到分支 (`git push origin feature/AmazingFeature`)
+5. 开启 Pull Request
+
+## 📄 许可证
+
+本项目基于 GNU General Public License v3.0 开源。
+详见 [LICENSE.txt](LICENSE.txt)
+
+## 🙏 致谢
+
+- [Statitstical-Shattered-Pixel-Dungeon]()
+- [Shattered Pixel Dungeon](https://github.com/00-Evan/shattered-pixel-dungeon) - 原始项目
+- [Pixel Dungeon](https://github.com/watabou/pixel-dungeon) - 最初的灵感来源
+- 所有贡献者和社区成员
+
+## 📞 联系方式
+
+- GitHub Issues: [提交问题](https://github.com/your-username/Greedy-pixel-dungeon/issues)
+- 项目主页: [GitHub Repository](https://github.com/your-username/Greedy-pixel-dungeon)
+
+---
+
+**注意**: 本项目仍在积极开发中,某些功能可能不完整或存在变化。

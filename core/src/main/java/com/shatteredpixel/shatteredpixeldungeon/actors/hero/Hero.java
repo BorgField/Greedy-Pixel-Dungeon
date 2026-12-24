@@ -21,15 +21,19 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.actors.hero;
 
+import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
+
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Bones;
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Attr;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire;
@@ -43,6 +47,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Berserk;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CombatStateTracker;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Combo;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Drowsy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Foresight;
@@ -79,19 +84,24 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Monk;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Snake;
+import com.shatteredpixel.shatteredpixeldungeon.custom.buffs.GameTracker;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CheckedCell;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.effects.SpellSprite;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
+import com.shatteredpixel.shatteredpixeldungeon.events.EventManager;
+import com.shatteredpixel.shatteredpixeldungeon.events.HeroLevelUpEvent;
 import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
 import com.shatteredpixel.shatteredpixeldungeon.items.Dewdrop;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap.Type;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.ItemTag;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.sets.EquipmentSet;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor;
@@ -104,8 +114,10 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HolyTome;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ShivaBangle;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.WheelChair;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
 import com.shatteredpixel.shatteredpixeldungeon.items.journal.Guidebook;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey;
@@ -118,6 +130,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfExperience
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfMight;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.mini.PotionOfBurst;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.mini.PotionOfPhantom;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.mini.PotionOfSwift;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.DarkGold;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfAccuracy;
@@ -137,11 +152,13 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Crossbow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Flail;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.HeroLongSword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Quarterstaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RoundShield;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sai;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Scimitar;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.TendonHookSickle;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WornShortsword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
@@ -183,6 +200,7 @@ import com.watabou.utils.Random;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 
 public class Hero extends Char {
@@ -215,21 +233,29 @@ public class Hero extends Char {
 	public HeroAction curAction = null;
 	public HeroAction lastAction = null;
 
-	private Char enemy;
+	//reference to the enemy the hero is currently in the process of attacking
+	private Char attackTarget;
 	
 	public boolean resting = false;
 	
 	public Belongings belongings;
-	
+	public MultiWielding multiWielding;
+
+	/**
+	 * 当前处于激活状态的套装 id。
+	 * 随存档持久化，读档后由 EquipmentSet.refresh 对账，避免"Buff 还在但状态丢失"。
+	 */
+	public final HashSet<String> activeSets = new HashSet<>();
+
 	public int STR;
-	
+
 	public float awareness;
-	
+
 	public int lvl = 1;
 	public int exp = 0;
-	
+
 	public int HTBoost = 0;
-	
+
 	private ArrayList<Mob> visibleEnemies;
 
 	//This list is maintained so that some logic checks can be skipped
@@ -238,37 +264,49 @@ public class Hero extends Char {
 
 	public Hero() {
 		super();
-
 		HP = HT = 20;
 		STR = STARTING_STR;
-		
-		belongings = new Belongings( this );
-		
+		belongings = new Belongings(this);
+		// 修改 multiWielding 初始化，传递 this 作为 Hero 引用
+		multiWielding = new MultiWielding(
+				this // 传递 Hero 引用
+
+		);
 		visibleEnemies = new ArrayList<>();
 	}
-	
+
 	public void updateHT( boolean boostHP ){
 		int curHT = HT;
-		
-		HT = 20 + 5*(lvl-1) + HTBoost;
+
+		// 基础值 → 原有两条来源（力量之戒乘算、力量药剂加算）→ 修正层。
+		// 修正层放在最后，保证 mods 为空时行为与改造前逐位等价。
+		int base = 20 + 5*(lvl-1) + HTBoost;
 		float multiplier = RingOfMight.HTMultiplier(this);
-		HT = Math.round(multiplier * HT);
-		
+		base = Math.round(multiplier * base);
+
 		if (buff(ElixirOfMight.HTBoost.class) != null){
-			HT += buff(ElixirOfMight.HTBoost.class).boost();
+			base += buff(ElixirOfMight.HTBoost.class).boost();
 		}
-		
+
+		HT = mods.resolve( Attr.HP, base );
+
 		if (boostHP){
 			HP += Math.max(HT - curHT, 0);
 		}
 		HP = Math.min(HP, HT);
 	}
 
+	@Override
+	protected void onAttrChanged( Attr attr ) {
+		// "加血上限但不加血量"：这里固定用 false，等价于旧代码对 updateHT(false) 的调用
+		if (attr == Attr.HP) updateHT( false );
+	}
+
 	public int STR() {
 		int strBonus = 0;
 
 		strBonus += RingOfMight.strengthBonus( this );
-		
+
 		AdrenalineSurge buff = buff(AdrenalineSurge.class);
 		if (buff != null){
 			strBonus += buff.boost();
@@ -278,7 +316,20 @@ public class Hero extends Char {
 			strBonus += (int)Math.floor(STR * (0.03f + 0.05f*pointsInTalent(Talent.STRONGMAN)));
 		}
 
-		return STR + strBonus;
+		KindOfWeapon sickle = belongings.weapon;
+		if (sickle instanceof TendonHookSickle) {
+			TendonHookSickle tendon = (TendonHookSickle) sickle;
+			if (tendon.isEquipped(this) && tendon.getPotionsSTR()) {
+				strBonus += 1;
+			}
+		}
+
+		if( buff(PotionOfBurst.BurstMini.class)!= null){
+			strBonus += 10;
+		}
+
+		// 一期只做读取包裹：上面 5 条来源保持原样，避免一次性改动 STRReq 判定链。
+		return mods.resolve( Attr.STR, STR + strBonus );
 	}
 
 	private static final String CLASS       = "class";
@@ -291,7 +342,8 @@ public class Hero extends Char {
 	private static final String LEVEL		= "lvl";
 	private static final String EXPERIENCE	= "exp";
 	private static final String HTBOOST     = "htboost";
-	
+	private static final String ACTIVE_SETS = "active_sets";
+
 	@Override
 	public void storeInBundle( Bundle bundle ) {
 
@@ -301,20 +353,24 @@ public class Hero extends Char {
 		bundle.put( SUBCLASS, subClass );
 		bundle.put( ABILITY, armorAbility );
 		Talent.storeTalentsInBundle( bundle, this );
-		
+
 		bundle.put( ATTACK, attackSkill );
 		bundle.put( DEFENSE, defenseSkill );
-		
+
 		bundle.put( STRENGTH, STR );
-		
+
 		bundle.put( LEVEL, lvl );
 		bundle.put( EXPERIENCE, exp );
-		
+
 		bundle.put( HTBOOST, HTBoost );
 
 		belongings.storeInBundle( bundle );
+
+		if (!activeSets.isEmpty()) {
+			bundle.put( ACTIVE_SETS, activeSets.toArray(new String[0]) );
+		}
 	}
-	
+
 	@Override
 	public void restoreFromBundle( Bundle bundle ) {
 
@@ -329,15 +385,27 @@ public class Hero extends Char {
 		subClass = bundle.getEnum( SUBCLASS, HeroSubClass.class );
 		armorAbility = (ArmorAbility)bundle.get( ABILITY );
 		Talent.restoreTalentsFromBundle( bundle, this );
-		
+
 		attackSkill = bundle.getInt( ATTACK );
 		defenseSkill = bundle.getInt( DEFENSE );
-		
+
 		STR = bundle.getInt( STRENGTH );
 
 		belongings.restoreFromBundle( bundle );
+
+		// 恢复套装激活记录，并按当前装备对账一次：
+		// - 存档里已激活且装备未变 -> 什么都不做（Buff 已从存档恢复）
+		// - 装备变了 / 旧存档没有该字段 -> 补齐或移除差额
+		activeSets.clear();
+		if (bundle.contains( ACTIVE_SETS )) {
+			String[] sets = bundle.getStringArray( ACTIVE_SETS );
+			if (sets != null) {
+				Collections.addAll( activeSets, sets );
+			}
+		}
+		EquipmentSet.refresh( this, true );
 	}
-	
+
 	public static void preview( GamesInProgress.Info info, Bundle bundle ) {
 		info.level = bundle.getInt( LEVEL );
 		info.str = bundle.getInt( STRENGTH );
@@ -404,7 +472,7 @@ public class Hero extends Char {
 			return 0;
 		}
 	}
-	
+
 	public String className() {
 		return subClass == null || subClass == HeroSubClass.NONE ? heroClass.title() : subClass.title();
 	}
@@ -421,7 +489,7 @@ public class Hero extends Char {
 	@Override
 	public void hitSound(float pitch) {
 		if (!RingOfForce.fightingUnarmed(this)) {
-			belongings.attackingWeapon().hitSound(pitch);
+			belongings.attackingWeapon().hitSound(1, pitch);
 		} else if (RingOfForce.getBuffedBonus(this, RingOfForce.Force.class) > 0) {
 			//pitch deepens by 2.5% (additive) per point of strength, down to 75%
 			super.hitSound( pitch * GameMath.gate( 0.75f, 1.25f - 0.025f*STR(), 1f) );
@@ -432,7 +500,7 @@ public class Hero extends Char {
 
 	@Override
 	public boolean blockSound(float pitch) {
-		if ( belongings.weapon() != null && belongings.weapon().defenseFactor(this) >= 4 ){
+		if ( multiWielding.hasAnyWeapon() && multiWielding.weaponDefenseFactor(this) >= 4 ){
 			Sample.INSTANCE.play( Assets.Sounds.HIT_PARRY, 1, pitch);
 			return true;
 		}
@@ -445,6 +513,10 @@ public class Hero extends Char {
 		}
 		Buff.affect( this, Regeneration.class );
 		Buff.affect( this, Hunger.class );
+		Buff.affect( this, CombatStateTracker.class );
+		if(Dungeon.isChallenged(Challenges.TEST_MODE)) {
+			Buff.affect( this, GameTracker.class);
+		}
 	}
 	
 	public int tier() {
@@ -460,7 +532,7 @@ public class Hero extends Char {
 	
 	public boolean shoot( Char enemy, MissileWeapon wep ) {
 
-		this.enemy = enemy;
+		attackTarget = enemy;
 		boolean wasEnemy = enemy.alignment == Alignment.ENEMY
 				|| (enemy instanceof Mimic && enemy.alignment == Alignment.NEUTRAL);
 
@@ -479,6 +551,7 @@ public class Hero extends Char {
 			Buff.affect( this, Sai.ComboStrikeTracker.class).addHit();
 		}
 
+		attackTarget = null;
 		return hit;
 	}
 	
@@ -577,6 +650,12 @@ public class Hero extends Char {
 			evasion = belongings.armor().evasionFactor(this, evasion);
 		}
 
+		// ShivaBangle空手时增加闪避
+		if (buff(ShivaBangle.MultiArmBlows.class) != null
+				&& belongings.attackingWeapon() == null) {
+			evasion += buff(ShivaBangle.MultiArmBlows.class).evasionBonus();
+		}
+
 		return Math.round(evasion);
 	}
 
@@ -620,10 +699,17 @@ public class Hero extends Char {
 			}
 			if (armDr > 0) dr += armDr;
 		}
-		if (belongings.weapon() != null && !RingOfForce.fightingUnarmed(this))  {
-			int wepDr = Random.NormalIntRange( 0 , belongings.weapon().defenseFactor( this ) );
-			if (STR() < ((Weapon)belongings.weapon()).STRReq()){
-				wepDr -= 2*(((Weapon)belongings.weapon()).STRReq() - STR());
+		if (multiWielding.hasAnyWeapon() && !RingOfForce.fightingUnarmed(this))  {
+			int wepDr = Random.NormalIntRange( 0 , multiWielding.weaponDefenseFactor( this ) );
+			// 检查所有武器的力量需求，取最大值进行惩罚计算
+			int maxStrReq = 0;
+			if (belongings.weapon != null) maxStrReq = Math.max(maxStrReq, ((Weapon)belongings.weapon).STRReq());
+			if (belongings.weapon2 != null) maxStrReq = Math.max(maxStrReq, ((Weapon)belongings.weapon2).STRReq());
+			if (belongings.weapon3 != null) maxStrReq = Math.max(maxStrReq, ((Weapon)belongings.weapon3).STRReq());
+			if (belongings.weapon4 != null) maxStrReq = Math.max(maxStrReq, ((Weapon)belongings.weapon4).STRReq());
+			
+			if (maxStrReq > 0 && STR() < maxStrReq){
+				wepDr -= 2*(maxStrReq - STR());
 			}
 			if (wepDr > 0) dr += wepDr;
 		}
@@ -731,7 +817,7 @@ public class Hero extends Char {
 			return true;
 		}
 
-		KindOfWeapon wep = Dungeon.hero.belongings.attackingWeapon();
+		KindOfWeapon wep = hero.belongings.attackingWeapon();
 
 		if (wep != null){
 			return wep.canReach(this, enemy.pos);
@@ -744,6 +830,28 @@ public class Hero extends Char {
 			PathFinder.buildDistanceMap(enemy.pos, passable, 3);
 
 			return PathFinder.distance[pos] <= 3;
+		} else if (buff(ShivaBangle.Berserker.class) != null) {
+			// ShivaBangle 战狂姿态增加攻击距离
+			ShivaBangle.Berserker berserker = buff(ShivaBangle.Berserker.class);
+			int rangeBonus = berserker.getAttackRangeBonus();
+
+			if (rangeBonus > 0) {
+				boolean isUnarmed = RingOfForce.fightingUnarmed(this);
+				boolean hasBerserkerBuff = berserker.getLvl() >= 1;
+				// 空手或有战狂 buff 时才能享受攻击距离加成
+				if (isUnarmed || hasBerserkerBuff) {
+					boolean[] passable = BArray.not(Dungeon.level.solid, null);
+					for (Char ch : Actor.chars()) {
+						if (ch != this) passable[ch.pos] = false;
+					}
+					// 基础攻击距离为 1（相邻），加上战狂姿态的加成
+					int maxRange = 1 + rangeBonus;
+					PathFinder.buildDistanceMap(enemy.pos, passable, maxRange);
+
+					return PathFinder.distance[pos] <= maxRange;
+				}
+			}
+			return false;
 		} else {
 			return false;
 		}
@@ -772,9 +880,19 @@ public class Hero extends Char {
 				speed += 0.6f;
 			}
 
+			if (buff(PotionOfSwift.SwiftMini.class) != null){
+				speed += 0.25f;
+			}
+
 			//and augments + brawler's stance! My goodness, so many options now compared to 2014!
 			if (RingOfForce.unarmedGetsWeaponAugment(this)){
 				delay = ((Weapon)belongings.weapon).augment.delayFactor(delay);
+			}
+
+			// ShivaBangle空手时减少攻击延迟
+			if (buff(ShivaBangle.MultiArmBlows.class) != null
+					&& belongings.attackingWeapon() == null) {
+				delay = buff(ShivaBangle.MultiArmBlows.class).attackDelayBonus(delay);
 			}
 
 			return delay/speed;
@@ -952,6 +1070,11 @@ public class Hero extends Char {
 	}
 	
 	private boolean actMove( HeroAction.Move action ) {
+//		for (Buff buff : hero.buffs()) {
+//			if (Dungeon.isChallenged(Challenges.TEST_MODE) && !(buff instanceof GameTracker)) {
+//				Buff.affect(this, GameTracker.class);
+//			}
+//		}
 
 		if (getCloser( action.dst )) {
 			canSelfTrample = false;
@@ -1248,8 +1371,8 @@ public class Hero extends Char {
 						//1 hunger spent total
 						if (Dungeon.level.map[action.dst] == Terrain.WALL_DECO){
 							DarkGold gold = new DarkGold();
-							if (gold.doPickUp( Dungeon.hero )) {
-								DarkGold existing = Dungeon.hero.belongings.getItem(DarkGold.class);
+							if (gold.doPickUp( hero )) {
+								DarkGold existing = hero.belongings.getItem(DarkGold.class);
 								if (existing != null && existing.quantity()%5 == 0){
 									if (existing.quantity() >= 40) {
 										GLog.p(Messages.get(DarkGold.class, "you_now_have", existing.quantity()));
@@ -1373,15 +1496,15 @@ public class Hero extends Char {
 	
 	private boolean actAttack( HeroAction.Attack action ) {
 
-		enemy = action.target;
+		attackTarget = action.target;
 
-		if (isCharmedBy( enemy )){
+		if (isCharmedBy(attackTarget)){
 			GLog.w( Messages.get(Charm.class, "cant_attack"));
 			ready();
 			return false;
 		}
 
-		if (enemy.isAlive() && canAttack( enemy ) && enemy.invisible == 0) {
+		if (attackTarget.isAlive() && canAttack(attackTarget) && attackTarget.invisible == 0) {
 
 			if (heroClass != HeroClass.DUELIST
 					&& hasTalent(Talent.AGGRESSIVE_BARRIER)
@@ -1393,26 +1516,29 @@ public class Hero extends Char {
 				Buff.affect(this, Talent.AggressiveBarrierCooldown.class, 50f);
 
 			}
-			sprite.attack( enemy.pos );
+			//attack target cleared on onAttackComplete
+			sprite.attack( attackTarget.pos );
 
 			return false;
 
 		} else {
 
-			if (fieldOfView[enemy.pos] && getCloser( enemy.pos )) {
+			if (fieldOfView[attackTarget.pos] && getCloser( attackTarget.pos )) {
 
+				attackTarget = null;
 				return true;
 
 			} else {
 				ready();
+				attackTarget = null;
 				return false;
 			}
 
 		}
 	}
 
-	public Char enemy(){
-		return enemy;
+	public Char attackTarget(){
+		return attackTarget;
 	}
 	
 	public void rest( boolean fullRest ) {
@@ -1421,7 +1547,7 @@ public class Hero extends Char {
 			Buff.affect(this, HoldFast.class).pos = pos;
 		}
 		if (hasTalent(Talent.PATIENT_STRIKE)){
-			Buff.affect(Dungeon.hero, Talent.PatientStrikeTracker.class).pos = Dungeon.hero.pos;
+			Buff.affect(hero, Talent.PatientStrikeTracker.class).pos = hero.pos;
 		}
 		if (!fullRest) {
 			if (sprite != null) {
@@ -1436,17 +1562,30 @@ public class Hero extends Char {
 		damage = super.attackProc( enemy, damage );
 
 		KindOfWeapon wep;
+
 		if (RingOfForce.fightingUnarmed(this) && !RingOfForce.unarmedGetsWeaponEnchantment(this)){
 			wep = null;
 		} else {
 			wep = belongings.attackingWeapon();
 		}
 
+		boolean multiWieldAttack = multiWielding.isMultiWieldAttackActive();
+
+		// 多持攻击时由 MultiWielding 统一处理武器 proc（含双持倍率调整）；
+		// 其余攻击来源（抛投武器、决斗者技能、空手等）不经过 MultiWielding，
+		// 由下方常规路径 proc，避免同一武器重复触发
+		if (multiWieldAttack) damage = multiWielding.weaponProc( this, enemy, damage );
+
+		// ShivaBangle攻击时获取经验（空手时）
+		if (buff(ShivaBangle.MultiArmBlows.class) != null) {
+			buff(ShivaBangle.MultiArmBlows.class).onAttack();
+		}
+
 		damage = Talent.onAttackProc( this, enemy, damage );
 
-		if (wep != null) {
+		if (!multiWieldAttack && wep != null) {
 			damage = wep.proc( this, enemy, damage );
-		} else {
+		} else if (wep == null) {
 			boolean wasEnemy = enemy.alignment == Alignment.ENEMY;
 			if (buff(BodyForm.BodyFormBuff.class) != null
 					&& buff(BodyForm.BodyFormBuff.class).enchant() != null){
@@ -1460,6 +1599,10 @@ public class Hero extends Char {
 				if (buff(Smite.SmiteTracker.class) != null) {
 					enemy.damage(Smite.bonusDmg(this, enemy), Smite.INSTANCE);
 				}
+			}
+			// ShivaBangle空手时增加伤害
+			if (buff(ShivaBangle.MultiArmBlows.class) != null ) {
+				damage = buff(ShivaBangle.MultiArmBlows.class).damageBonus(damage);
 			}
 		}
 		
@@ -1817,6 +1960,10 @@ public class Hero extends Char {
 			if (subClass == HeroSubClass.FREERUNNER){
 				Buff.affect(this, Momentum.class).gainStack();
 			}
+
+			if (buff(WheelChair.wheelRecharge.class) != null) {
+				buff(WheelChair.wheelRecharge.class).gainStack();
+			}
 			
 			sprite.move(pos, step);
 			move(step);
@@ -1986,6 +2133,10 @@ public class Hero extends Char {
 				if (buff(ElixirOfMight.HTBoost.class) != null){
 					buff(ElixirOfMight.HTBoost.class).onLevelUp();
 				}
+
+				if (buff(PotionOfPhantom.PhantomMini.class) != null){
+					buff(PotionOfPhantom.PhantomMini.class).onLevelUp();
+				}
 				
 				updateHT( true );
 				attackSkill++;
@@ -2016,10 +2167,18 @@ public class Hero extends Char {
 					WndHero.lastIdx = 1;
 				}
 			}
-			
+
+			// 发布英雄升级事件
+			EventManager.emit(new HeroLevelUpEvent(this, lvl - 1, lvl));
+
 			Item.updateQuickslot();
 			
 			Badges.validateLevelReached();
+		}
+
+		if (belongings.weapon() instanceof HeroLongSword) {
+			HeroLongSword longsword = (HeroLongSword) belongings.weapon();
+			longsword.gainExp(exp);
 		}
 	}
 	
@@ -2167,9 +2326,9 @@ public class Hero extends Char {
 		Dungeon.observe();
 		GameScene.updateFog();
 				
-		Dungeon.hero.belongings.identify();
+		hero.belongings.identify();
 
-		int pos = Dungeon.hero.pos;
+		int pos = hero.pos;
 
 		ArrayList<Integer> passable = new ArrayList<>();
 		for (Integer ofs : PathFinder.NEIGHBOURS8) {
@@ -2180,7 +2339,7 @@ public class Hero extends Char {
 		}
 		Collections.shuffle( passable );
 
-		ArrayList<Item> items = new ArrayList<>(Dungeon.hero.belongings.backpack.items);
+		ArrayList<Item> items = new ArrayList<>(hero.belongings.backpack.items);
 		for (Integer cell : passable) {
 			if (items.isEmpty()) {
 				break;
@@ -2253,35 +2412,28 @@ public class Hero extends Char {
 			}
 		}
 	}
-	
+
 	@Override
 	public void onAttackComplete() {
-
-		if (enemy == null){
+		if (attackTarget == null) {
 			curAction = null;
 			super.onAttackComplete();
 			return;
 		}
-		
-		AttackIndicator.target(enemy);
-		boolean wasEnemy = enemy.alignment == Alignment.ENEMY
-				|| (enemy instanceof Mimic && enemy.alignment == Alignment.NEUTRAL);
-
-		boolean hit = attack( enemy );
-		
+		AttackIndicator.target(attackTarget);
+		boolean wasEnemy = attackTarget.alignment == Alignment.ENEMY || (attackTarget instanceof Mimic && attackTarget.alignment == Alignment.NEUTRAL);
+		boolean hit;
+		// 使用multiWielding.isAttack来处理攻击
+		hit = multiWielding.isAttack(attackTarget, 1f, 0f, 1f); // 使用默认参数
 		Invisibility.dispel();
-		spend( attackDelay() );
-
-		if (hit && subClass == HeroSubClass.GLADIATOR && wasEnemy){
-			Buff.affect( this, Combo.class ).hit( enemy );
+		// 注意：这里不再调用spend(attackDelay())，因为isAttack内部已经处理了延迟
+		if (hit && subClass == HeroSubClass.GLADIATOR && wasEnemy) {
+			Buff.affect(this, Combo.class).hit(attackTarget);
 		}
-
-		if (hit && heroClass == HeroClass.DUELIST && wasEnemy){
-			Buff.affect( this, Sai.ComboStrikeTracker.class).addHit();
+		if (hit && heroClass == HeroClass.DUELIST && wasEnemy) {
+			Buff.affect(this, Sai.ComboStrikeTracker.class).addHit();
 		}
-
 		curAction = null;
-
 		super.onAttackComplete();
 	}
 	

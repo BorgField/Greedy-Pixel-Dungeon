@@ -33,6 +33,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
+import com.shatteredpixel.shatteredpixeldungeon.events.EventManager;
+import com.shatteredpixel.shatteredpixeldungeon.events.PotionUsedEvent;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.ItemStatusHandler;
@@ -45,6 +47,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCor
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfShroudingFog;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfSnapFreeze;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfStormClouds;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.mini.PotionOfBurning;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.mini.PotionOfFrozen;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.mini.PotionOfVenom;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -117,6 +122,11 @@ public class Potion extends Item {
 		mustThrowPots.add(PotionOfShroudingFog.class);
 		mustThrowPots.add(PotionOfStormClouds.class);
 		
+		//mini potions
+		mustThrowPots.add(PotionOfBurning.class);
+		mustThrowPots.add(PotionOfFrozen.class);
+		mustThrowPots.add(PotionOfVenom.class);
+
 		//also all brews except unstable, hardcoded
 	}
 	
@@ -299,6 +309,8 @@ public class Potion extends Item {
 		if (!anonymous) {
 			Catalog.countUse(getClass());
 			if (Random.Float() < talentChance) {
+				// 发射药水使用事件（新事件系统）
+				EventManager.emit(new PotionUsedEvent(curUser, this, curUser.pos, talentFactor));
 				Talent.onPotionUsed(curUser, curUser.pos, talentFactor);
 			}
 		}
@@ -321,7 +333,9 @@ public class Potion extends Item {
 			if (!anonymous) {
 				Catalog.countUse(getClass());
 				if (Random.Float() < talentChance) {
-					Talent.onPotionUsed(curUser, cell, talentFactor);
+					// 发射药水使用事件（新事件系统）
+					// 事件订阅者会自动调用 Talent.onPotionUsed()，无需重复调用
+					EventManager.emit(new PotionUsedEvent(curUser, this, cell, talentFactor));
 				}
 			}
 			

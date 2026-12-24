@@ -21,6 +21,8 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.Attr;
+
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.watabou.noosa.Image;
 
@@ -49,4 +51,14 @@ public class Adrenaline extends FlavourBuff {
 		return Math.max(0, (DURATION - visualcooldown()) / DURATION);
 	}
 	
+
+	@Override
+	protected void applyMods() {
+		if (target != null) target.mods.mul( this, Attr.SPEED, 2f );
+	}
+
+	@Override
+	protected void clearMods() {
+		if (target != null) target.mods.clear( this );
+	}
 }

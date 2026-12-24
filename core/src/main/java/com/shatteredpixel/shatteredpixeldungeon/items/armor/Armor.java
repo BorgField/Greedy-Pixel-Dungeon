@@ -38,6 +38,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.BodyForm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.HolyWard;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spells.LifeLinkSpell;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
+import com.shatteredpixel.shatteredpixeldungeon.events.EquipmentChangedEvent;
+import com.shatteredpixel.shatteredpixeldungeon.events.EventManager;
 import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -63,6 +65,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Swiftness;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Thorns;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Viscosity;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.mini.PotionOfMimicry;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfArcana;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ParchmentScrap;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ShardOfOblivion;
@@ -253,8 +256,12 @@ public class Armor extends EquipableItem {
 			
 			((HeroSprite)hero.sprite).updateArmor();
 			activate(hero);
+			applyMods(hero);             // ← 属性修正注册
 			Talent.onItemEquipped(hero, this);
 			hero.spend( timeToEquip( hero ) );
+			
+			// 触发装备变化事件
+			EventManager.emit(new EquipmentChangedEvent(hero, this, true));
 
 			if (Dungeon.hero.heroClass == HeroClass.WARRIOR && checkSeal() == null){
 				BrokenSeal seal = oldArmor != null ? oldArmor.checkSeal() : null;
@@ -350,11 +357,15 @@ public class Armor extends EquipableItem {
 	public boolean doUnequip( Hero hero, boolean collect, boolean single ) {
 		if (super.doUnequip( hero, collect, single )) {
 
+			clearMods(hero);             // ← 与 doEquip 的 applyMods 成对
 			hero.belongings.armor = null;
 			((HeroSprite)hero.sprite).updateArmor();
 
 			BrokenSeal.WarriorShield sealBuff = hero.buff(BrokenSeal.WarriorShield.class);
 			if (sealBuff != null) sealBuff.setArmor(null);
+			
+			// 触发装备变化事件
+			EventManager.emit(new EquipmentChangedEvent(hero, this, false));
 
 			return true;
 
@@ -494,6 +505,13 @@ public class Armor extends EquipableItem {
 			Glyph trinityGlyph = null;
 			if (Dungeon.hero.buff(BodyForm.BodyFormBuff.class) != null){
 				trinityGlyph = Dungeon.hero.buff(BodyForm.BodyFormBuff.class).glyph();
+				if (glyph != null && trinityGlyph != null && trinityGlyph.getClass() == glyph.getClass()){
+					trinityGlyph = null;
+				}
+			}
+
+			if (Dungeon.hero.buff(PotionOfMimicry.MimicryMini.class) != null){
+				trinityGlyph = Dungeon.hero.buff(PotionOfMimicry.MimicryMini.class).glyph();
 				if (glyph != null && trinityGlyph != null && trinityGlyph.getClass() == glyph.getClass()){
 					trinityGlyph = null;
 				}
@@ -751,6 +769,10 @@ public class Armor extends EquipableItem {
 		} else if (owner.buff(BodyForm.BodyFormBuff.class) != null
 				&& owner.buff(BodyForm.BodyFormBuff.class).glyph() != null
 				&& owner.buff(BodyForm.BodyFormBuff.class).glyph().getClass().equals(type)){
+			return true;
+		} else if (owner.buff(PotionOfMimicry.MimicryMini.class) != null
+				&& owner.buff(PotionOfMimicry.MimicryMini.class).glyph() != null
+				&& owner.buff(PotionOfMimicry.MimicryMini.class).glyph().getClass().equals(type)){
 			return true;
 		} else if (glyph != null) {
 			return glyph.getClass() == type;

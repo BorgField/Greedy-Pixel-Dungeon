@@ -25,6 +25,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.events.EquipmentChangedEvent;
+import com.shatteredpixel.shatteredpixeldungeon.events.EventManager;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -155,6 +157,7 @@ public abstract class KindofMisc extends EquipableItem {
 
 			Talent.onItemEquipped(hero, this);
 			activate( hero );
+			applyMods( hero );           // ← 属性修正注册
 
 			cursedKnown = true;
 			if (cursed) {
@@ -163,6 +166,10 @@ public abstract class KindofMisc extends EquipableItem {
 			}
 
 			hero.spendAndNext( timeToEquip(hero) );
+			
+			// 触发装备变化事件
+			EventManager.emit(new EquipmentChangedEvent(hero, this, true));
+			
 			return true;
 
 		}
@@ -173,6 +180,8 @@ public abstract class KindofMisc extends EquipableItem {
 	public boolean doUnequip(Hero hero, boolean collect, boolean single) {
 		if (super.doUnequip(hero, collect, single)){
 
+			clearMods(hero);             // ← 与 doEquip 的 applyMods 成对
+
 			if (hero.belongings.artifact == this) {
 				hero.belongings.artifact = null;
 			} else if (hero.belongings.misc == this) {
@@ -180,6 +189,9 @@ public abstract class KindofMisc extends EquipableItem {
 			} else if (hero.belongings.ring == this){
 				hero.belongings.ring = null;
 			}
+			
+			// 触发装备变化事件
+			EventManager.emit(new EquipmentChangedEvent(hero, this, false));
 
 			return true;
 

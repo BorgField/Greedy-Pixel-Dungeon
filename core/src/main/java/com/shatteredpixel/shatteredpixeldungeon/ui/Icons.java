@@ -23,6 +23,7 @@ package com.shatteredpixel.shatteredpixeldungeon.ui;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
@@ -41,6 +42,7 @@ public enum Icons {
 	NEWS,
 	CHANGES,
 	PREFS,
+	GRPX,
 	SHPX,
 	JOURNAL,
 
@@ -62,6 +64,20 @@ public enum Icons {
 	RIGHTARROW,
 	CALENDAR,
 	CHEVRON,
+
+	//图形化属性图标
+	ABILITY_STR,
+	ABILITY_HP,
+	ABILITY_EXP,
+	ABILITY_GOLD,
+	ABILITY_DEPTH,
+	ABILITY_SEED,
+	ABILITY_HUNGER,
+	ABILITY_TURNS,
+	ABILITY_TIMES,
+	ABILITY_KILLS,
+	ABILITY_CREATE,
+	ABILITY_DEFENSE,
 
 	//misc larger icons, mainly used for buttons, tabs, and journal, spacing for 16x16
 	TARGET,
@@ -139,7 +155,7 @@ public enum Icons {
 	}
 	
 	public static Image get( Icons type ) {
-		Image icon = new Image( Assets.Interfaces.ICONS );
+		Image icon = new Image(SPDSettings.ClassUI() ? Assets.Interfaces.ICONS : Assets.Interfaces.ICONS_SPD);
 		switch (type) {
 
 			case ENTER:
@@ -163,8 +179,11 @@ public enum Icons {
 			case PREFS:
 				icon.frame( icon.texture.uvRectBySize( 102, 0, 14, 14 ) );
 				break;
-			case SHPX:
+			case GRPX:
 				icon.frame( icon.texture.uvRectBySize( 119, 0, 16, 16 ) );
+				break;
+			case SHPX:
+				icon.frame( icon.texture.uvRectBySize( 154, 0, 16, 16 ) );
 				break;
 			case JOURNAL:
 				icon.frame( icon.texture.uvRectBySize( 136, 0, 17, 15 ) );
@@ -224,6 +243,42 @@ public enum Icons {
 			case CHEVRON:
 				icon.frame( icon.texture.uvRectBySize( 240, 16, 13, 10 ) );
 				break;
+
+			case ABILITY_STR:
+				icon.frame( icon.texture.uvRectBySize( 0, 128, 12, 12 ) );
+				break;
+			case ABILITY_HP:
+				icon.frame( icon.texture.uvRectBySize( 12, 128, 12, 12 ) );
+				break;
+			case ABILITY_EXP:
+				icon.frame( icon.texture.uvRectBySize( 24, 128, 12, 12 ) );
+				break;
+			case ABILITY_GOLD:
+				icon.frame( icon.texture.uvRectBySize( 36, 128, 12, 12 ) );
+				break;
+			case ABILITY_DEPTH:
+				icon.frame( icon.texture.uvRectBySize( 48, 128, 12, 12 ) );
+				break;
+			case ABILITY_SEED:
+				icon.frame( icon.texture.uvRectBySize( 60, 128, 12, 12 ) );
+				break;
+			case ABILITY_HUNGER:
+				icon.frame( icon.texture.uvRectBySize( 72, 128, 12, 12 ) );
+				break;
+			case ABILITY_TURNS:
+				icon.frame( icon.texture.uvRectBySize( 84, 128, 12, 12 ) );
+				break;
+			case ABILITY_TIMES:
+				icon.frame( icon.texture.uvRectBySize( 96, 128, 12, 12 ) );
+				break;
+			case ABILITY_KILLS:
+				icon.frame( icon.texture.uvRectBySize( 108, 128, 12, 12 ) );
+				break;
+			case ABILITY_CREATE:
+				icon.frame( icon.texture.uvRectBySize( 120, 128, 12, 12 ) );
+				break;
+			case ABILITY_DEFENSE:
+				icon.frame( icon.texture.uvRectBySize( 132, 128, 12, 12 ) );
 
 			case TARGET:
 				icon.frame( icon.texture.uvRectBySize( 0, 32, 16, 16 ) );

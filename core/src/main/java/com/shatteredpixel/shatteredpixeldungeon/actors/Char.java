@@ -21,6 +21,7 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.actors;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.DamageType;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
@@ -41,6 +42,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.CombatStateTracker;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corruption;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
@@ -97,6 +99,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Tengu;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.YogDzewa;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.MirrorImage;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage;
+import com.shatteredpixel.shatteredpixeldungeon.custom.buffs.modifier.CombatModifier;
+import com.shatteredpixel.shatteredpixeldungeon.custom.buffs.modifier.DamageAdjust;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.ShadowParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
@@ -111,8 +115,13 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Potential;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Swiftness;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Viscosity;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ShivaBangle;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfCleansing;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.mini.PotionOfBurning;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.mini.PotionOfBurst;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.mini.PotionOfDispelling;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.mini.PotionOfSwift;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfElements;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRetribution;
@@ -161,8 +170,30 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 
 public abstract class Char extends Actor {
+
+	/** Carries explicit damage types through legacy virtual two-argument overrides. */
+	private static final ThreadLocal<ArrayList<TypedDamageCall>> TYPED_DAMAGE_CALLS =
+			new ThreadLocal<ArrayList<TypedDamageCall>>() {
+				@Override
+				protected ArrayList<TypedDamageCall> initialValue() {
+					return new ArrayList<>();
+				}
+			};
+
+	private static final class TypedDamageCall {
+		final Char target;
+		final Object src;
+		final DamageType type;
+
+		TypedDamageCall(Char target, Object src, DamageType type) {
+			this.target = target;
+			this.src = src;
+			this.type = type;
+		}
+	}
 	
 	public int pos = 0;
 	
@@ -170,7 +201,14 @@ public abstract class Char extends Actor {
 	
 	public int HT;
 	public int HP;
-	
+
+	//属性修正层。不参与序列化：修正由 buff / 装备在 attach 时重建。
+	public final AttrMods mods = new AttrMods();
+	{ mods.bind( this ); }
+
+	/** 属性修正变化后的回调。子类按需覆写；默认无操作。 */
+	protected void onAttrChanged( Attr attr ) {}
+
 	protected float baseSpeed	= 1;
 	protected PathFinder.Path path;
 
@@ -365,253 +403,65 @@ public abstract class Char extends Actor {
 	final public boolean attack( Char enemy ){
 		return attack(enemy, 1f, 0f, 1f);
 	}
-	
+
 	public boolean attack( Char enemy, float dmgMulti, float dmgBonus, float accMulti ) {
 
 		if (enemy == null) return false;
-		
-		boolean visibleFight = Dungeon.level.heroFOV[pos] || Dungeon.level.heroFOV[enemy.pos];
 
-		if (enemy.isInvulnerable(getClass())) {
+		// 创建伤害计算上下文
+		DamageContext ctx = new DamageContext(this, enemy, dmgMulti, dmgBonus, accMulti);
+		DamageAdjust typeSelection = CombatModifier.INSTANCE.adjustDamage(
+				new DamageAdjust(DamageAdjust.Phase.TYPE_SELECTION, enemy, this, this,
+						attackDamageType(enemy), 0));
+		if (typeSelection.blocked) return true;
+		ctx.damageType = typeSelection.type == null ? DamageType.PHYSICAL : typeSelection.type;
 
-			if (visibleFight) {
-				enemy.sprite.showStatus( CharSprite.POSITIVE, Messages.get(this, "invulnerable") );
-
-				Sample.INSTANCE.play(Assets.Sounds.HIT_PARRY, 1f, Random.Float(0.96f, 1.05f));
-			}
-
-			return false;
-
-		} else if (hit( this, enemy, accMulti, false )) {
-			
-			int dr = Math.round(enemy.drRoll() * AscensionChallenge.statModifier(enemy));
-			
-			if (this instanceof Hero){
-				Hero h = (Hero)this;
-				if (h.belongings.attackingWeapon() instanceof MissileWeapon
-						&& h.subClass == HeroSubClass.SNIPER
-						&& !Dungeon.level.adjacent(h.pos, enemy.pos)){
-					dr = 0;
-				}
-
-				if (h.buff(MonkEnergy.MonkAbility.UnarmedAbilityTracker.class) != null){
-					dr = 0;
-				}
-			}
-
-			//we use a float here briefly so that we don't have to constantly round while
-			// potentially applying various multiplier effects
-			float dmg;
-			Preparation prep = buff(Preparation.class);
-			if (prep != null){
-				dmg = prep.damageRoll(this);
-				if (this == Dungeon.hero && Dungeon.hero.hasTalent(Talent.BOUNTY_HUNTER)) {
-					Buff.affect(Dungeon.hero, Talent.BountyHunterTracker.class, 0.0f);
-				}
-			} else {
-				dmg = damageRoll();
-			}
-
-			dmg = dmg*dmgMulti;
-
-			//flat damage bonus is affected by multipliers
-			dmg += dmgBonus;
-
-			if (enemy.buff(GuidingLight.Illuminated.class) != null){
-				enemy.buff(GuidingLight.Illuminated.class).detach();
-				if (this == Dungeon.hero && Dungeon.hero.hasTalent(Talent.SEARING_LIGHT)){
-					dmg += 1 + 2*Dungeon.hero.pointsInTalent(Talent.SEARING_LIGHT);
-				}
-				if (this != Dungeon.hero && Dungeon.hero.subClass == HeroSubClass.PRIEST){
-					enemy.damage(5+Dungeon.hero.lvl, GuidingLight.INSTANCE);
-				}
-			}
-
-			Berserk berserk = buff(Berserk.class);
-			if (berserk != null) dmg = berserk.damageFactor(dmg);
-
-			if (buff( Fury.class ) != null) {
-				dmg *= 1.5f;
-			}
-
-			if (buff( PowerOfMany.PowerBuff.class) != null){
-				if (buff( BeamingRay.BeamingRayBoost.class) != null
-					&& buff( BeamingRay.BeamingRayBoost.class).object == enemy.id()){
-					dmg *= 1.3f + 0.05f*Dungeon.hero.pointsInTalent(Talent.BEAMING_RAY);
-				} else {
-					dmg *= 1.25f;
-				}
-			}
-
-			for (ChampionEnemy buff : buffs(ChampionEnemy.class)){
-				dmg *= buff.meleeDamageFactor();
-			}
-
-			dmg *= AscensionChallenge.statModifier(this);
-
-			//friendly endure
-			Endure.EndureTracker endure = buff(Endure.EndureTracker.class);
-			if (endure != null) dmg = endure.damageFactor(dmg);
-
-			//enemy endure
-			endure = enemy.buff(Endure.EndureTracker.class);
-			if (endure != null){
-				dmg = endure.adjustDamageTaken(dmg);
-			}
-
-			if (enemy.buff(ScrollOfChallenge.ChallengeArena.class) != null){
-				dmg *= 0.67f;
-			}
-
-			if (Dungeon.hero.alignment == enemy.alignment
-					&& Dungeon.hero.buff(AuraOfProtection.AuraBuff.class) != null
-					&& (Dungeon.level.distance(enemy.pos, Dungeon.hero.pos) <= 2 || enemy.buff(LifeLinkSpell.LifeLinkSpellBuff.class) != null)){
-				dmg *= 0.9f - 0.1f*Dungeon.hero.pointsInTalent(Talent.AURA_OF_PROTECTION);
-			}
-
-			if (enemy.buff(MonkEnergy.MonkAbility.Meditate.MeditateResistance.class) != null){
-				dmg *= 0.2f;
-			}
-
-			if ( buff(Weakness.class) != null ){
-				dmg *= 0.67f;
-			}
-
-			//characters influenced by aggression deal 1/2 damage to bosses
-			if ( enemy.buff(StoneOfAggression.Aggression.class) != null
-					&& enemy.alignment == alignment
-					&& (Char.hasProp(enemy, Property.BOSS) || Char.hasProp(enemy, Property.MINIBOSS))){
-				dmg *= 0.5f;
-				//yog-dzewa specifically takes 1/4 damage
-				if (enemy instanceof YogDzewa){
-					dmg *= 0.5f;
-				}
-			}
-			
-			int effectiveDamage = enemy.defenseProc( this, Math.round(dmg) );
-			//do not trigger on-hit logic if defenseProc returned a negative value
-			if (effectiveDamage >= 0) {
-				effectiveDamage = Math.max(effectiveDamage - dr, 0);
-
-				if (enemy.buff(Viscosity.ViscosityTracker.class) != null) {
-					effectiveDamage = enemy.buff(Viscosity.ViscosityTracker.class).deferDamage(effectiveDamage);
-					enemy.buff(Viscosity.ViscosityTracker.class).detach();
-				}
-
-				//vulnerable specifically applies after armor reductions
-				if (enemy.buff(Vulnerable.class) != null) {
-					effectiveDamage *= 1.33f;
-				}
-
-				effectiveDamage = attackProc(enemy, effectiveDamage);
-			}
-			if (visibleFight) {
-				if (effectiveDamage > 0 || !enemy.blockSound(Random.Float(0.96f, 1.05f))) {
-					hitSound(Random.Float(0.87f, 1.15f));
-				}
-			}
-
-			// If the enemy is already dead, interrupt the attack.
-			// This matters as defence procs can sometimes inflict self-damage, such as armor glyphs.
-			if (!enemy.isAlive()){
-				return true;
-			}
-
-			enemy.damage( effectiveDamage, this );
-
-			if (buff(FireImbue.class) != null)  buff(FireImbue.class).proc(enemy);
-			if (buff(FrostImbue.class) != null) buff(FrostImbue.class).proc(enemy);
-
-			if (enemy.isAlive() && enemy.alignment != alignment && prep != null && prep.canKO(enemy)){
-				enemy.HP = 0;
-				if (enemy.buff(Brute.BruteRage.class) != null){
-					enemy.buff(Brute.BruteRage.class).detach();
-				}
-				if (!enemy.isAlive()) {
-					enemy.die(this);
-				} else {
-					//helps with triggering any on-damage effects that need to activate
-					enemy.damage(-1, this);
-					DeathMark.processFearTheReaper(enemy);
-				}
-				if (enemy.sprite != null) {
-					enemy.sprite.showStatus(CharSprite.NEGATIVE, Messages.get(Preparation.class, "assassinated"));
-				}
-			}
-
-			Talent.CombinedLethalityAbilityTracker combinedLethality = buff(Talent.CombinedLethalityAbilityTracker.class);
-			if (combinedLethality != null && this instanceof Hero && ((Hero) this).belongings.attackingWeapon() instanceof MeleeWeapon && combinedLethality.weapon != ((Hero) this).belongings.attackingWeapon()){
-				if ( enemy.isAlive() && enemy.alignment != alignment && !Char.hasProp(enemy, Property.BOSS)
-						&& !Char.hasProp(enemy, Property.MINIBOSS) &&
-						(enemy.HP/(float)enemy.HT) <= 0.4f*((Hero)this).pointsInTalent(Talent.COMBINED_LETHALITY)/3f) {
-					enemy.HP = 0;
-					if (enemy.buff(Brute.BruteRage.class) != null){
-						enemy.buff(Brute.BruteRage.class).detach();
-					}
-					if (!enemy.isAlive()) {
-						enemy.die(this);
-					} else {
-						//helps with triggering any on-damage effects that need to activate
-						enemy.damage(-1, this);
-						DeathMark.processFearTheReaper(enemy);
-					}
-					if (enemy.sprite != null) {
-						enemy.sprite.showStatus(CharSprite.NEGATIVE, Messages.get(Talent.CombinedLethalityAbilityTracker.class, "executed"));
-					}
-				}
-				combinedLethality.detach();
-			}
-
-			if (enemy.sprite != null) {
-				enemy.sprite.bloodBurstA(sprite.center(), effectiveDamage);
-				enemy.sprite.flash();
-			}
-
-			if (!enemy.isAlive() && visibleFight) {
-				if (enemy == Dungeon.hero) {
-					
-					if (this == Dungeon.hero) {
-						return true;
-					}
-
-					if (this instanceof WandOfLivingEarth.EarthGuardian
-							|| this instanceof MirrorImage || this instanceof PrismaticImage){
-						Badges.validateDeathFromFriendlyMagic();
-					}
-					Dungeon.fail( this );
-					GLog.n( Messages.capitalize(Messages.get(Char.class, "kill", name())) );
-					
-				} else if (this == Dungeon.hero) {
-					GLog.i( Messages.capitalize(Messages.get(Char.class, "defeat", enemy.name())) );
-				}
-			}
-			
-			return true;
-			
-		} else {
-
-			if (enemy.sprite != null){
-				if (tuftDodged){
-					//dooking is a playful sound Ferrets can make, like low pitched chirping
-					// I doubt this will translate, so it's only in English
-					if (Messages.lang() == Languages.ENGLISH && Random.Int(10) == 0) {
-						enemy.sprite.showStatusWithIcon(CharSprite.NEUTRAL, "dooked", FloatingText.TUFT);
-					} else {
-						enemy.sprite.showStatusWithIcon(CharSprite.NEUTRAL, enemy.defenseVerb(), FloatingText.TUFT);
-					}
-				} else {
-					enemy.sprite.showStatus(CharSprite.NEUTRAL, enemy.defenseVerb());
-				}
-			}
-			tuftDodged = false;
-			if (visibleFight) {
-				//TODO enemy.defenseSound? currently miss plays for monks/crab even when they parry
-				Sample.INSTANCE.play(Assets.Sounds.MISS);
-			}
-			
-			return false;
-			
+		// 标记战斗状态
+		markCombat(this);
+		if (enemy instanceof Hero) {
+			markCombat(enemy);
 		}
+
+		// ========== 阶段1: 无敌判定 ==========
+		if (handleInvulnerability(ctx)) {
+			return false;
+		}
+
+		// ========== 阶段2: 命中判定 ==========
+		calculateHit(ctx);
+		if (!ctx.isHit) {
+			showMissFeedback(ctx);
+			return false;
+		}
+
+		// ========== 阶段3-6: 伤害计算流水线 ==========
+		calculateBaseDamage(ctx);           // 基础伤害 + 防御骰
+		applyAttackerModifiers(ctx);        // 攻击者增伤因子
+		if (ctx.attackBlocked) return true;
+		applyDefenderModifiers(ctx);        // 防御者减伤因子
+		processDefenseAndArmor(ctx);        // 防御Proc + 护甲减免
+
+		if (ctx.defenseProcRejected) {
+			return true; // 防御Proc拒绝了攻击
+		}
+
+		// ========== 阶段7: 后效处理 ==========
+		applyPostAttackEffects(ctx);
+
+		return true;
+	}
+
+	/**
+	 * Returns the type used by this character's direct attack. Monsters can
+	 * override this method. A wielded weapon type takes precedence for Heroes.
+	 */
+	public DamageType attackDamageType(Char defender) {
+		if (this instanceof Hero) {
+			com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon weapon =
+					((Hero) this).belongings.attackingWeapon();
+			if (weapon != null && weapon.damageType() != null) return weapon.damageType();
+		}
+		return DamageType.PHYSICAL;
 	}
 
 	public static int INFINITE_ACCURACY = 1_000_000;
@@ -622,8 +472,22 @@ public abstract class Char extends Actor {
 	}
 
 	public static boolean hit( Char attacker, Char defender, float accMulti, boolean magic ) {
-		float acuStat = attacker.attackSkill( defender );
-		float defStat = defender.defenseSkill( attacker );
+
+		PotionOfDispelling.DispellingMini dispellingBuff = defender.buff(PotionOfDispelling.DispellingMini.class);
+		if (dispellingBuff != null && magic) {
+			dispellingBuff.setAttacker(attacker);
+			dispellingBuff.setDefender(defender);
+		}
+
+		float acuStat = attacker.effectiveAttackSkill( defender );
+		float defStat = defender.effectiveDefenseSkill( attacker );
+
+		// 命中/闪避修正以倍率形式接在基数之后。哨兵值（无限命中/闪避）不参与缩放，
+		// 否则会把 INFINITE_* 拉回普通数值。
+		float accMod = attacker.mods.resolveF( Attr.ACC, 1f );
+		float evaMod = defender.mods.resolveF( Attr.EVA, 1f );
+		if (acuStat < INFINITE_ACCURACY && accMod != 1f) acuStat *= accMod;
+		if (defStat < INFINITE_EVASION && evaMod != 1f) defStat *= evaMod;
 
 		if (defender instanceof Hero && ((Hero) defender).damageInterrupt){
 			((Hero) defender).interrupt();
@@ -666,6 +530,8 @@ public abstract class Char extends Actor {
 		if (defender.buff(Bless.class) != null) defRoll *= 1.25f;
 		if (defender.buff(  Hex.class) != null) defRoll *= 0.8f;
 		if (defender.buff( Daze.class) != null) defRoll *= 0.5f;
+		if (defender.buff(PotionOfSwift.SwiftMini.class) != null) defRoll *= 1.25f;
+
 		for (ChampionEnemy buff : defender.buffs(ChampionEnemy.class)){
 			defRoll *= buff.evasionAndAccuracyFactor();
 		}
@@ -695,7 +561,30 @@ public abstract class Char extends Actor {
 	public int defenseSkill( Char enemy ) {
 		return 0;
 	}
-	
+
+	// ========== 属性修正出口 ==========
+	// 只在这里包裹修正，绝不改 attackSkill()/damageRoll() 等方法体：
+	// 子类普遍写成 super.xxx() + 随机，包在方法体里会被 super 链重复应用。
+	// final 防止有人覆写出口导致重复叠加。
+
+	public final int effectiveAttackSkill( Char target ) {
+		int base = attackSkill( target );
+		return base >= INFINITE_ACCURACY ? base : mods.resolve( Attr.ATK, base );
+	}
+
+	public final int effectiveDefenseSkill( Char enemy ) {
+		int base = defenseSkill( enemy );
+		return base >= INFINITE_EVASION ? base : mods.resolve( Attr.DEF, base );
+	}
+
+	public final int effectiveDamageRoll() {
+		return mods.resolve( Attr.DMG, damageRoll() );
+	}
+
+	public final int effectiveDrRoll() {
+		return mods.resolve( Attr.DR, drRoll() );
+	}
+
 	public String defenseVerb() {
 		return Messages.get(this, "def_verb");
 	}
@@ -719,6 +608,7 @@ public abstract class Char extends Actor {
 		for (ChampionEnemy buff : buffs(ChampionEnemy.class)){
 			buff.onAttackProc( enemy );
 		}
+
 		return damage;
 	}
 	
@@ -727,6 +617,19 @@ public abstract class Char extends Actor {
 		Earthroot.Armor armor = buff( Earthroot.Armor.class );
 		if (armor != null) {
 			damage = armor.absorb( damage );
+		}
+
+		PotionOfBurning.BurningMini potion = buff( PotionOfBurning.BurningMini.class );
+		if (potion != null) {
+			int a =potion.getLvl();
+			int b = potion.getCount();
+			if(a > 0 && b > 0) {
+				Burning burn = new Burning();
+				this.damage((int) (this.HT * 0.10f * a), burn);}
+				potion.lossCount(1);
+			if(!this.isActive()){
+
+			}
 		}
 
 		ShieldOfLight.ShieldOfLightTracker shield = buff( ShieldOfLight.ShieldOfLightTracker.class);
@@ -771,17 +674,13 @@ public abstract class Char extends Actor {
 	
 	public float speed() {
 		float speed = baseSpeed;
-		if ( buff( Cripple.class ) != null ) speed /= 2f;
-		if ( buff( Stamina.class ) != null) speed *= 1.5f;
-		if ( buff( Adrenaline.class ) != null) speed *= 2f;
-		if ( buff( Haste.class ) != null) speed *= 3f;
-		if ( buff( Dread.class ) != null) speed *= 2f;
 
 		speed *= Swiftness.speedBoost(this, glyphLevel(Swiftness.class));
 		speed *= Flow.speedBoost(this, glyphLevel(Flow.class));
 		speed *= Bulk.speedBoost(this, glyphLevel(Bulk.class));
 
-		return speed;
+		// 剩余的 Cripple / Stamina / Adrenaline / Haste / Dread 已迁到各自 buff 的 applyMods()
+		return mods.resolveF( Attr.SPEED, speed );
 	}
 
 	//currently only used by invisible chars, or by the hero
@@ -806,227 +705,118 @@ public abstract class Char extends Actor {
 		return cachedShield;
 	}
 	
+	/**
+	 * 伤害入口（兼容重载）：自动推断伤害类型后进入统一处理管道。
+	 * 新代码建议直接使用三参版本 {@link #damage(int, Object, DamageType)}，
+	 * 由调用方显式声明伤害类型，便于扩展新的伤害种类。
+	 */
 	public void damage( int dmg, Object src ) {
-		
-		if (!isAlive() || dmg < 0) {
-			return;
-		}
+		DamageType type = takeTypedDamageCall(this, src);
+		if (type == null) type = inferDamageType(src);
+		applyDamagePipeline(dmg, src, type);
+	}
 
-		if(isInvulnerable(src.getClass())){
-			sprite.showStatus(CharSprite.POSITIVE, Messages.get(this, "invulnerable"));
-			return;
-		}
+	public void damage( int dmg, Object src, DamageType type ) {
+		if (type == null) type = inferDamageType(src);
 
-		if (!(src instanceof LifeLink || src instanceof Hunger) && buff(LifeLink.class) != null){
-			HashSet<LifeLink> links = buffs(LifeLink.class);
-			for (LifeLink link : links.toArray(new LifeLink[0])){
-				if (Actor.findById(link.object) == null){
-					links.remove(link);
-					link.detach();
-				}
-			}
-			dmg = (int)Math.ceil(dmg / (float)(links.size()+1));
-			for (LifeLink link : links){
-				Char ch = (Char)Actor.findById(link.object);
-				if (ch != null) {
-					ch.damage(dmg, link);
-					if (!ch.isAlive()) {
-						link.detach();
-						if (ch == Dungeon.hero){
-							Badges.validateDeathFromFriendlyMagic();
-							Dungeon.fail(src);
-							GLog.n( Messages.get(LifeLink.class, "ondeath") );
-						}
-					}
-				}
-			}
-		}
-
-		//temporarily assign to a float to avoid rounding a bunch
-		float damage = dmg;
-
-		//if dmg is from a character we already reduced it in Char.attack
-		if (!(src instanceof Char)) {
-			if (Dungeon.hero.alignment == alignment
-					&& Dungeon.hero.buff(AuraOfProtection.AuraBuff.class) != null
-					&& (Dungeon.level.distance(pos, Dungeon.hero.pos) <= 2 || buff(LifeLinkSpell.LifeLinkSpellBuff.class) != null)) {
-				damage *= 0.9f - 0.1f*Dungeon.hero.pointsInTalent(Talent.AURA_OF_PROTECTION);
-			}
-		}
-
-		if (buff(PowerOfMany.PowerBuff.class) != null){
-			if (buff(LifeLinkSpell.LifeLinkSpellBuff.class) != null){
-				damage *= 0.70f - 0.05f*Dungeon.hero.pointsInTalent(Talent.LIFE_LINK);
-			} else {
-				damage *= 0.75f;
-			}
-		}
-
-		Terror t = buff(Terror.class);
-		if (t != null){
-			t.recover();
-		}
-		Dread d = buff(Dread.class);
-		if (d != null){
-			d.recover();
-		}
-		Charm c = buff(Charm.class);
-		if (c != null){
-			c.recover(src);
-		}
-		if (this.buff(Frost.class) != null){
-			Buff.detach( this, Frost.class );
-		}
-		if (this.buff(MagicalSleep.class) != null){
-			Buff.detach(this, MagicalSleep.class);
-		}
-		if (this.buff(Doom.class) != null && !isImmune(Doom.class)){
-			damage *= 1.67f;
-		}
-		if (alignment != Alignment.ALLY && this.buff(DeathMark.DeathMarkTracker.class) != null){
-			damage *= 1.25f;
-		}
-
-		if (buff(Sickle.HarvestBleedTracker.class) != null){
-			buff(Sickle.HarvestBleedTracker.class).detach();
-
-			if (!isImmune(Bleeding.class)){
-				Bleeding b = buff(Bleeding.class);
-				if (b == null){
-					b = new Bleeding();
-				}
-				b.announced = false;
-				b.set(dmg, Sickle.HarvestBleedTracker.class);
-				b.attachTo(this);
-				sprite.showStatus(CharSprite.WARNING, Messages.titleCase(b.name()) + " " + (int)b.level());
-				return;
-			}
-		}
-
-		Class<?> srcClass = src.getClass();
-		if (isImmune( srcClass )) {
-			damage = 0;
-		} else {
-			damage *= resist( srcClass );
-		}
-
-		dmg = Math.round(damage);
-
-		//we ceil these specifically to favor the player vs. champ dmg reduction
-		// most important vs. giant champions in the earlygame
-		for (ChampionEnemy buff : buffs(ChampionEnemy.class)){
-			dmg = (int) Math.ceil(dmg * buff.damageTakenFactor());
-		}
-		
-		//TODO improve this when I have proper damage source logic
-		if (AntiMagic.RESISTS.contains(src.getClass())){
-			dmg -= AntiMagic.drRoll(this, glyphLevel(AntiMagic.class));
-			if (buff(ArcaneArmor.class) != null) {
-				dmg -= Random.NormalIntRange(0, buff(ArcaneArmor.class).level());
-			}
-			if (dmg < 0) dmg = 0;
-		}
-		
-		if (buff( Paralysis.class ) != null) {
-			buff( Paralysis.class ).processDamage(dmg);
-		}
-
-		BrokenSeal.WarriorShield shield = buff(BrokenSeal.WarriorShield.class);
-		if (!(src instanceof Hunger)
-				&& dmg > 0
-				//either HP is already half or below (ignoring shield)
-				// or the hit will reduce it to half or below
-				&& (HP <= HT/2 || HP + shielding() - dmg <= HT/2)
-				&& shield != null && !shield.coolingDown()){
-			sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(buff(BrokenSeal.WarriorShield.class).maxShield()), FloatingText.SHIELDING);
-			shield.activate();
-		}
-
-		int shielded = dmg;
-		dmg = ShieldBuff.processDamage(this, dmg, src);
-		shielded -= dmg;
-		HP -= dmg;
-
-		if (HP > 0 && buff(Grim.GrimTracker.class) != null){
-
-			float finalChance = buff(Grim.GrimTracker.class).maxChance;
-			finalChance *= (float)Math.pow( ((HT - HP) / (float)HT), 2);
-
-			if (Random.Float() < finalChance) {
-				int extraDmg = Math.round(HP*resist(Grim.class));
-				dmg += extraDmg;
-				HP -= extraDmg;
-
-				sprite.emitter().burst( ShadowParticle.UP, 5 );
-				if (!isAlive() && buff(Grim.GrimTracker.class).qualifiesForBadge){
-					Badges.validateGrimWeapon();
-				}
-			}
-		}
-
-		if (HP < 0 && src instanceof Char && alignment == Alignment.ENEMY){
-			if (((Char) src).buff(Kinetic.KineticTracker.class) != null){
-				int dmgToAdd = -HP;
-				dmgToAdd -= ((Char) src).buff(Kinetic.KineticTracker.class).conservedDamage;
-				dmgToAdd = Math.round(dmgToAdd * Weapon.Enchantment.genericProcChanceMultiplier((Char) src));
-				if (dmgToAdd > 0) {
-					Buff.affect((Char) src, Kinetic.ConservedDamage.class).setBonus(dmgToAdd);
-				}
-				((Char) src).buff(Kinetic.KineticTracker.class).detach();
-			}
-		}
-		
-		if (sprite != null) {
-			//defaults to normal damage icon if no other ones apply
-			int                                                         icon = FloatingText.PHYS_DMG;
-			if (NO_ARMOR_PHYSICAL_SOURCES.contains(src.getClass()))     icon = FloatingText.PHYS_DMG_NO_BLOCK;
-			if (AntiMagic.RESISTS.contains(src.getClass()))             icon = FloatingText.MAGIC_DMG;
-			if (src instanceof Pickaxe)                                 icon = FloatingText.PICK_DMG;
-
-			//special case for sniper when using ranged attacks
-			if (src == Dungeon.hero
-					&& Dungeon.hero.subClass == HeroSubClass.SNIPER
-					&& !Dungeon.level.adjacent(Dungeon.hero.pos, pos)
-					&& Dungeon.hero.belongings.attackingWeapon() instanceof MissileWeapon){
-				icon = FloatingText.PHYS_DMG_NO_BLOCK;
-			}
-
-			//special case for monk using unarmed abilities
-			if (src == Dungeon.hero
-					&& Dungeon.hero.buff(MonkEnergy.MonkAbility.UnarmedAbilityTracker.class) != null){
-				icon = FloatingText.PHYS_DMG_NO_BLOCK;
-			}
-
-			if (src instanceof Hunger)                                  icon = FloatingText.HUNGER;
-			if (src instanceof Burning)                                 icon = FloatingText.BURNING;
-			if (src instanceof Chill || src instanceof Frost)           icon = FloatingText.FROST;
-			if (src instanceof GeyserTrap || src instanceof StormCloud) icon = FloatingText.WATER;
-			if (src instanceof Burning)                                 icon = FloatingText.BURNING;
-			if (src instanceof Electricity)                             icon = FloatingText.SHOCKING;
-			if (src instanceof Bleeding)                                icon = FloatingText.BLEEDING;
-			if (src instanceof ToxicGas)                                icon = FloatingText.TOXIC;
-			if (src instanceof Corrosion)                               icon = FloatingText.CORROSION;
-			if (src instanceof Poison)                                  icon = FloatingText.POISON;
-			if (src instanceof Ooze)                                    icon = FloatingText.OOZE;
-			if (src instanceof Viscosity.DeferedDamage)                 icon = FloatingText.DEFERRED;
-			if (src instanceof Corruption)                              icon = FloatingText.CORRUPTION;
-			if (src instanceof AscensionChallenge)                      icon = FloatingText.AMULET;
-
-			sprite.showStatusWithIcon(CharSprite.NEGATIVE, Integer.toString(dmg + shielded), icon);
-		}
-
-		if (HP < 0) HP = 0;
-
-		if (!isAlive()) {
-			die( src );
-		} else if (HP == 0 && buff(DeathMark.DeathMarkTracker.class) != null){
-			DeathMark.processFearTheReaper(this);
+		// Route through the existing virtual method so Hero/Mob/boss overrides
+		// keep their special handling. The stack supports nested and redirected hits.
+		ArrayList<TypedDamageCall> calls = TYPED_DAMAGE_CALLS.get();
+		TypedDamageCall call = new TypedDamageCall(this, src, type);
+		calls.add(call);
+		try {
+			damage(dmg, src);
+		} finally {
+			calls.remove(call);
+			if (calls.isEmpty()) TYPED_DAMAGE_CALLS.remove();
 		}
 	}
 
+	private static DamageType takeTypedDamageCall(Char target, Object src) {
+		ArrayList<TypedDamageCall> calls = TYPED_DAMAGE_CALLS.get();
+		for (int i = calls.size() - 1; i >= 0; i--) {
+			TypedDamageCall call = calls.get(i);
+			if (call.target == target && call.src == src) {
+				calls.remove(i);
+				if (calls.isEmpty()) TYPED_DAMAGE_CALLS.remove();
+				return call.type;
+			}
+		}
+		if (calls.isEmpty()) TYPED_DAMAGE_CALLS.remove();
+		return null;
+	}
+
+	private void applyDamagePipeline(int dmg, Object src, DamageType type) {
+		if (!isAlive() || dmg < 0) return;
+
+		// 阶段 0: 特殊中断处理 (驱散、无敌)
+		if (handleDispellingMagic(src, dmg)) return;
+		if (isInvulnerable(src.getClass())) { sprite.showStatus(CharSprite.POSITIVE, Messages.get(this, "invulnerable")); return; }
+
+		// 阶段 1: 伤害分摊 (生命链接)
+		int rawDmg = distributeLifeLinkDamage(dmg, src, type);
+
+		DamageAdjust preResist = CombatModifier.INSTANCE.adjustDamage(
+				new DamageAdjust(DamageAdjust.Phase.PRE_RESIST, this,
+						src instanceof Char ? (Char) src : null, src, type, rawDmg));
+		if (preResist.blocked) return;
+		if (preResist.type != null) type = preResist.type;
+
+		// 阶段 2: 全局减伤与状态清理 (光环、末日、死亡标记等)
+		float damage = applyDamageReductions(preResist.damage, src);
+
+		// 阶段 3: 收割流血 (上游语义: 在抵抗判定前用分摊后的原始伤害结算)
+		if (buff(Sickle.HarvestBleedTracker.class) != null) { handleHarvestBleed(rawDmg); return; }
+
+		// 阶段 4: 伤害抵抗层 (免疫、抗性、冠军减免)
+		damage = applyResistancesAndChamps(damage, src, type);
+		DamageAdjust postResist = CombatModifier.INSTANCE.adjustDamage(
+				new DamageAdjust(DamageAdjust.Phase.POST_RESIST, this,
+						src instanceof Char ? (Char) src : null, src, type, damage));
+		if (postResist.blocked) return;
+		if (postResist.type != null) type = postResist.type;
+		damage = postResist.damage;
+
+		// 阶段 5: 二次减免层 (魔法减免、麻痹触发)
+		int roundedDmg = applySpecialDefense(Math.round(damage), type);
+		DamageAdjust preShield = CombatModifier.INSTANCE.adjustDamage(
+				new DamageAdjust(DamageAdjust.Phase.PRE_SHIELD, this,
+						src instanceof Char ? (Char) src : null, src, type, roundedDmg));
+		if (preShield.blocked) return;
+		if (preShield.type != null) type = preShield.type;
+		roundedDmg = Math.max(0, Math.round(preShield.damage));
+
+		// 阶段 6: 战斗修饰器 (模组扩展点)
+		roundedDmg = CombatModifier.INSTANCE.damage(this, roundedDmg, src);
+
+		// 阶段 7: 最终结算 (护盾、附魔特效、死亡判定)
+		applyFinalDamageAndDeath(roundedDmg, src, type);
+	}
+
+	private DamageType inferDamageType(Object src) {
+		// 兼容推断逻辑：仅为未迁移的三参调用提供兜底，新代码应显式传类型
+		if (src instanceof Hunger) return DamageType.HUNGER;
+		if (src instanceof Burning) return DamageType.BURNING;
+		if (src instanceof Frost || src instanceof Chill) return DamageType.FROST;
+		if (src instanceof Electricity) return DamageType.SHOCKING;
+		if (src instanceof Bleeding) return DamageType.BLEEDING;
+		if (src instanceof ToxicGas) return DamageType.TOXIC;
+		if (src instanceof Corrosion) return DamageType.CORROSION;
+		if (src instanceof Poison) return DamageType.POISON;
+		if (src instanceof Ooze) return DamageType.OOZE;
+		if (src instanceof Viscosity.DeferedDamage) return DamageType.DEFERRED;
+		if (src instanceof Corruption) return DamageType.CORRUPTION;
+		if (src instanceof AscensionChallenge) return DamageType.AMULET;
+		if (src instanceof Pickaxe) return DamageType.PICK;
+		if (src instanceof GeyserTrap || src instanceof StormCloud) return DamageType.WATER;
+		if (AntiMagic.RESISTS.contains(src.getClass())) return DamageType.MAGICAL;
+		if (NO_ARMOR_PHYSICAL_SOURCES.contains(src.getClass())) return DamageType.PHYSICAL_NO_BLOCK;
+		return DamageType.PHYSICAL;
+	}
+
 	//these are misc. sources of physical damage which do not apply armor, they get a different icon
-	private static HashSet<Class> NO_ARMOR_PHYSICAL_SOURCES = new HashSet<>();
-	{
+	private static final HashSet<Class> NO_ARMOR_PHYSICAL_SOURCES = new HashSet<>();
+	static {
 		NO_ARMOR_PHYSICAL_SOURCES.add(CrystalSpire.SpireSpike.class);
 		NO_ARMOR_PHYSICAL_SOURCES.add(GnollGeomancer.Boulder.class);
 		NO_ARMOR_PHYSICAL_SOURCES.add(GnollGeomancer.GnollRockFall.class);
@@ -1130,6 +920,20 @@ public abstract class Char extends Actor {
 		return new LinkedHashSet<>(buffs);
 	}
 	
+	/**
+	 * 是否存在指定 Buff 或其子类（零分配版本）。
+	 * buff(Class) 是精确类匹配，buffs(Class) 每次都会新建一个 HashSet，
+	 * 热路径（如 speed()）用这个方法来识别子类。
+	 */
+	public synchronized boolean hasBuffType( Class<? extends Buff> c ) {
+		for (Buff b : buffs) {
+			if (c.isInstance( b )) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	@SuppressWarnings("unchecked")
 	//returns all buffs assignable from the given buff class
 	public synchronized <T extends Buff> HashSet<T> buffs( Class<T> c ) {
@@ -1164,8 +968,10 @@ public abstract class Char extends Actor {
 	}
 
 	public synchronized boolean add( Buff buff ) {
-
-		if (buff(PotionOfCleansing.Cleanse.class) != null) { //cleansing buff
+	
+		// 检查是否有净化或破魔效果，阻止负面 Buff 添加
+		if (buff(PotionOfCleansing.Cleanse.class) != null 
+				|| buff(PotionOfDispelling.DispellingMini.class) != null) {
 			if (buff.type == Buff.buffType.NEGATIVE
 					&& !(buff instanceof AllyBuff)
 					&& !(buff instanceof LostInventory)){
@@ -1403,4 +1209,593 @@ public abstract class Char extends Actor {
 	public static boolean hasProp( Char ch, Property p){
 		return (ch != null && ch.properties().contains(p));
 	}
+	
+	//标记角色进入战斗状态
+	private void markCombat(Char chara) {
+		if (chara instanceof Hero) {
+			CombatStateTracker tracker = chara.buff(CombatStateTracker.class);
+			if (tracker != null) {
+				tracker.enterCombat();
+			}
+		}
+	}
+
+	/**
+	 * 攻击伤害计算的上下文数据载体
+	 * 用于在各计算阶段之间传递数据，为未来事件化做准备
+	 */
+	public static class DamageContext {
+		// === 输入参数 ===
+		public final Char attacker;
+		public final Char defender;
+		public final float damageMultiplier;
+		public final float damageBonus;
+		public final float accuracyMultiplier;
+		public DamageType damageType = DamageType.PHYSICAL;
+		public boolean attackBlocked;
+
+		// === 阶段1: 命中判定结果 ===
+		public boolean isHit;
+
+		// === 阶段2: 基础伤害 ===
+		public float baseDamage;
+		public int defenseRoll;
+
+		// === 阶段6: 防御处理后结果 ===
+		public int effectiveDamage;
+		public boolean defenseProcRejected; // 防御Proc是否拒绝此次攻击
+
+		// === 辅助信息 ===
+		public final boolean visibleFight;
+		public Preparation preparation; // 刺客准备状态
+
+		public DamageContext(Char attacker, Char defender,
+							float dmgMulti, float dmgBonus, float accMulti) {
+			this.attacker = attacker;
+			this.defender = defender;
+			this.damageMultiplier = dmgMulti;
+			this.damageBonus = dmgBonus;
+			this.accuracyMultiplier = accMulti;
+			this.visibleFight = Dungeon.level.heroFOV[attacker.pos]
+					|| Dungeon.level.heroFOV[defender.pos];
+		}
+	}
+
+	// ==================== attack系统 ====================
+	/**
+	 * 阶段1: 检查目标是否无敌
+	 * @return true表示无敌，攻击无效
+	 */
+	private boolean handleInvulnerability(DamageContext ctx) {
+		if (ctx.defender.isInvulnerable(getClass())) {
+			if (ctx.visibleFight) {
+				ctx.defender.sprite.showStatus(CharSprite.POSITIVE,
+					Messages.get(this, "invulnerable"));
+				Sample.INSTANCE.play(Assets.Sounds.HIT_PARRY, 1f,
+					Random.Float(0.96f, 1.05f));
+			}
+			return true;
+		}
+		return false;
+	}
+
+	/**
+	 * 阶段2: 执行命中判定，记录结果到ctx
+	 */
+	private void calculateHit(DamageContext ctx) {
+		ctx.isHit = hit(ctx.attacker, ctx.defender, ctx.accuracyMultiplier, false);
+		// tuftDodged 已在 hit 静态方法中设置
+	}
+
+	/**
+	 * 阶段3: 计算基础伤害和防御骰
+	 */
+	private void calculateBaseDamage(DamageContext ctx) {
+		// 防御骰计算
+		ctx.defenseRoll = Math.round(
+			ctx.defender.effectiveDrRoll() * AscensionChallenge.statModifier(ctx.defender)
+		);
+
+		// 特殊职业破防逻辑
+		if (ctx.attacker instanceof Hero) {
+			Hero h = (Hero) ctx.attacker;
+			if (h.belongings.attackingWeapon() instanceof MissileWeapon
+					&& h.subClass == HeroSubClass.SNIPER
+					&& !Dungeon.level.adjacent(h.pos, ctx.defender.pos)) {
+				ctx.defenseRoll = 0;
+			}
+			if (h.buff(MonkEnergy.MonkAbility.UnarmedAbilityTracker.class) != null) {
+				ctx.defenseRoll = 0;
+			}
+		}
+		if (ctx.damageType.ignoresArmor()) ctx.defenseRoll = 0;
+
+		// 基础伤害骰
+		ctx.preparation = ctx.attacker.buff(Preparation.class);
+		if (ctx.preparation != null) {
+			// 偷袭走独立入口，不经过 damageRoll()，所以这里也要包一次修正，
+			// 否则潜行必暴会完全无视 Attr.DMG
+			ctx.baseDamage = ctx.attacker.mods.resolve(
+					Attr.DMG, ctx.preparation.damageRoll(ctx.attacker) );
+			if (ctx.attacker == Dungeon.hero
+					&& Dungeon.hero.hasTalent(Talent.BOUNTY_HUNTER)) {
+				Buff.affect(Dungeon.hero, Talent.BountyHunterTracker.class, 0.0f);
+			}
+		} else {
+			ctx.baseDamage = ctx.attacker.effectiveDamageRoll();
+		}
+
+		// 应用传入的倍率和加成
+		ctx.baseDamage = ctx.baseDamage * ctx.damageMultiplier + ctx.damageBonus;
+	}
+
+	/**
+	 * 阶段4: 应用攻击者侧的所有增伤/减伤因子
+	 */
+	private void applyAttackerModifiers(DamageContext ctx) {
+		float dmg = ctx.baseDamage;
+
+		// 光照易伤
+		if (ctx.defender.buff(GuidingLight.Illuminated.class) != null) {
+			ctx.defender.buff(GuidingLight.Illuminated.class).detach();
+			if (ctx.attacker == Dungeon.hero
+					&& Dungeon.hero.hasTalent(Talent.SEARING_LIGHT)) {
+				dmg += 1 + 2 * Dungeon.hero.pointsInTalent(Talent.SEARING_LIGHT);
+			}
+			if (ctx.attacker != Dungeon.hero
+					&& Dungeon.hero.subClass == HeroSubClass.PRIEST) {
+				ctx.defender.damage(5 + Dungeon.hero.lvl, GuidingLight.INSTANCE);
+			}
+		}
+
+		// 狂战士怒意
+		Berserk berserk = ctx.attacker.buff(Berserk.class);
+		if (berserk != null) dmg = berserk.damageFactor(dmg);
+
+		// 狂怒
+		if (ctx.attacker.buff(Fury.class) != null) {
+			dmg *= 1.5f;
+		}
+
+		// 万众之力
+		if (ctx.attacker.buff(PowerOfMany.PowerBuff.class) != null) {
+			if (ctx.attacker.buff(BeamingRay.BeamingRayBoost.class) != null
+					&& ctx.attacker.buff(BeamingRay.BeamingRayBoost.class).object
+					== ctx.defender.id()) {
+				dmg *= 1.3f + 0.05f * Dungeon.hero.pointsInTalent(Talent.BEAMING_RAY);
+			} else {
+				dmg *= 1.25f;
+			}
+		}
+
+		// 冠军敌人增伤
+		for (ChampionEnemy buff : ctx.attacker.buffs(ChampionEnemy.class)) {
+			dmg *= buff.meleeDamageFactor();
+		}
+
+		// 升天挑战修正
+		dmg *= AscensionChallenge.statModifier(ctx.attacker);
+
+		// 友方坚韧
+		Endure.EndureTracker endure = ctx.attacker.buff(Endure.EndureTracker.class);
+		if (endure != null) dmg = endure.damageFactor(dmg);
+
+		// 虚弱减伤
+		if (ctx.attacker.buff(Weakness.class) != null) {
+			dmg *= 0.67f;
+		}
+
+		// 爆裂药水增伤
+		if (Dungeon.hero.buff(PotionOfBurst.BurstMini.class) != null) {
+			dmg *= 1.3f;
+		}
+
+		// Boss挑衅减伤
+		if (ctx.defender.buff(StoneOfAggression.Aggression.class) != null
+				&& ctx.defender.alignment == ctx.attacker.alignment
+				&& (Char.hasProp(ctx.defender, Property.BOSS)
+				|| Char.hasProp(ctx.defender, Property.MINIBOSS))) {
+			dmg *= 0.5f;
+			if (ctx.defender instanceof YogDzewa) {
+				dmg *= 0.5f;
+			}
+		}
+
+		DamageAdjust outgoing = CombatModifier.INSTANCE.adjustDamage(
+				new DamageAdjust(DamageAdjust.Phase.OUTGOING, ctx.defender, ctx.attacker,
+						ctx.attacker, ctx.damageType, dmg));
+		ctx.damageType = outgoing.type == null ? ctx.damageType : outgoing.type;
+		ctx.attackBlocked = outgoing.blocked;
+		ctx.baseDamage = outgoing.blocked ? 0 : outgoing.damage; // 保存阶段性结果
+	}
+
+	/**
+	 * 阶段5: 应用防御者侧的所有减伤因子
+	 */
+	private void applyDefenderModifiers(DamageContext ctx) {
+		float dmg = ctx.baseDamage;
+
+		// 敌方坚韧
+		Endure.EndureTracker endure = ctx.defender.buff(Endure.EndureTracker.class);
+		if (endure != null) {
+			dmg = endure.adjustDamageTaken(dmg);
+		}
+
+		// 挑战竞技场
+		if (ctx.defender.buff(ScrollOfChallenge.ChallengeArena.class) != null) {
+			dmg *= 0.67f;
+		}
+
+		// 守护光环
+		if (Dungeon.hero.alignment == ctx.defender.alignment
+				&& Dungeon.hero.buff(AuraOfProtection.AuraBuff.class) != null
+				&& (Dungeon.level.distance(ctx.defender.pos, Dungeon.hero.pos) <= 2
+				|| ctx.defender.buff(LifeLinkSpell.LifeLinkSpellBuff.class) != null)) {
+			dmg *= 0.9f - 0.1f * Dungeon.hero.pointsInTalent(Talent.AURA_OF_PROTECTION);
+		}
+
+		// 冥想抵抗
+		if (ctx.defender.buff(MonkEnergy.MonkAbility.Meditate.MeditateResistance.class) != null) {
+			dmg *= 0.2f;
+		}
+
+		ctx.baseDamage = dmg;
+	}
+
+	/**
+	 * 阶段6: 防御Proc、护甲减免、脆弱等
+	 */
+	private void processDefenseAndArmor(DamageContext ctx) {
+		// 防御Proc（可能拒绝攻击）
+		int damageAfterProc = ctx.defender.defenseProc(
+			ctx.attacker, Math.round(ctx.baseDamage)
+		);
+
+		if (damageAfterProc < 0) {
+			ctx.defenseProcRejected = true;
+			ctx.effectiveDamage = damageAfterProc;
+			return;
+		}
+
+		ctx.defenseProcRejected = false;
+
+		// 护甲减免
+		int effectiveDamage = Math.max(damageAfterProc
+				- (ctx.damageType.ignoresArmor() ? 0 : ctx.defenseRoll), 0);
+
+		// 粘稠护甲延迟伤害
+		if (ctx.defender.buff(Viscosity.ViscosityTracker.class) != null) {
+			effectiveDamage = ctx.defender.buff(Viscosity.ViscosityTracker.class)
+				.deferDamage(effectiveDamage);
+			ctx.defender.buff(Viscosity.ViscosityTracker.class).detach();
+		}
+
+		// 脆弱（在护甲后应用）
+		if (ctx.defender.buff(Vulnerable.class) != null) {
+			effectiveDamage *= 1.33f;
+		}
+
+		// 攻击者Proc（冠军敌人等）
+		effectiveDamage = ctx.attacker.attackProc(ctx.defender, effectiveDamage);
+
+		ctx.effectiveDamage = effectiveDamage;
+	}
+
+	/**
+	 * 阶段7: 命中音效、特殊斩杀、视觉反馈、战斗日志
+	 */
+	private void applyPostAttackEffects(DamageContext ctx) {
+		// 命中音效
+		if (ctx.visibleFight) {
+			if (ctx.effectiveDamage > 0
+					|| !ctx.defender.blockSound(Random.Float(0.96f, 1.05f))) {
+				ctx.attacker.hitSound(Random.Float(0.87f, 1.15f));
+			}
+		}
+
+		// 防御Proc可能已致死
+		if (!ctx.defender.isAlive()) return;
+
+		// 施加基础伤害
+		ctx.defender.damage(ctx.effectiveDamage, ctx.attacker, ctx.damageType);
+
+		// 火焰/冰霜附魔
+		if (ctx.attacker.buff(FireImbue.class) != null)
+			ctx.attacker.buff(FireImbue.class).proc(ctx.defender);
+		if (ctx.attacker.buff(FrostImbue.class) != null)
+			ctx.attacker.buff(FrostImbue.class).proc(ctx.defender);
+
+		// 刺客准备斩杀
+		handleAssassinationKill(ctx);
+
+		// 组合杀伤斩杀
+		handleCombinedLethalityKill(ctx);
+
+		// 视觉反馈
+		if (ctx.defender.sprite != null) {
+			ctx.defender.sprite.bloodBurstA(
+				ctx.attacker.sprite.center(), ctx.effectiveDamage
+			);
+			ctx.defender.sprite.flash();
+		}
+
+		// 战斗日志
+		logCombatResult(ctx);
+	}
+
+	/**
+	 * 处理刺客准备的斩杀效果
+	 */
+	private void handleAssassinationKill(DamageContext ctx) {
+		if (ctx.defender.isAlive()
+				&& ctx.defender.alignment != ctx.attacker.alignment
+				&& ctx.preparation != null
+				&& ctx.preparation.canKO(ctx.defender)) {
+
+			ctx.defender.HP = 0;
+			if (ctx.defender.buff(Brute.BruteRage.class) != null) {
+				ctx.defender.buff(Brute.BruteRage.class).detach();
+			}
+			if (!ctx.defender.isAlive()) {
+				ctx.defender.die(ctx.attacker);
+			} else {
+				ctx.defender.damage(-1, ctx.attacker);
+				DeathMark.processFearTheReaper(ctx.defender);
+			}
+			if (ctx.defender.sprite != null) {
+				ctx.defender.sprite.showStatus(CharSprite.NEGATIVE,
+					Messages.get(Preparation.class, "assassinated"));
+			}
+		}
+	}
+
+	/**
+	 * 处理组合杀伤的斩杀效果
+	 */
+	private void handleCombinedLethalityKill(DamageContext ctx) {
+		Talent.CombinedLethalityAbilityTracker combinedLethality =
+			ctx.attacker.buff(Talent.CombinedLethalityAbilityTracker.class);
+
+		if (combinedLethality != null
+				&& ctx.attacker instanceof Hero
+				&& ((Hero) ctx.attacker).belongings.attackingWeapon() instanceof MeleeWeapon
+				&& combinedLethality.weapon != ((Hero) ctx.attacker).belongings.attackingWeapon()) {
+
+			if (ctx.defender.isAlive()
+					&& ctx.defender.alignment != ctx.attacker.alignment
+					&& !Char.hasProp(ctx.defender, Property.BOSS)
+					&& !Char.hasProp(ctx.defender, Property.MINIBOSS)
+					&& (ctx.defender.HP / (float) ctx.defender.HT)
+					<= 0.4f * ((Hero) ctx.attacker).pointsInTalent(
+						Talent.COMBINED_LETHALITY) / 3f) {
+
+				ctx.defender.HP = 0;
+				if (ctx.defender.buff(Brute.BruteRage.class) != null) {
+					ctx.defender.buff(Brute.BruteRage.class).detach();
+				}
+				if (!ctx.defender.isAlive()) {
+					ctx.defender.die(ctx.attacker);
+				} else {
+					ctx.defender.damage(-1, ctx.attacker);
+					DeathMark.processFearTheReaper(ctx.defender);
+				}
+				if (ctx.defender.sprite != null) {
+					ctx.defender.sprite.showStatus(CharSprite.NEGATIVE,
+						Messages.get(Talent.CombinedLethalityAbilityTracker.class, "executed"));
+				}
+			}
+			combinedLethality.detach();
+		}
+	}
+
+	/**
+	 * 记录战斗结果到日志
+	 */
+	private void logCombatResult(DamageContext ctx) {
+		if (!ctx.defender.isAlive() && ctx.visibleFight) {
+			if (ctx.defender == Dungeon.hero) {
+				if (ctx.attacker == Dungeon.hero) return;
+
+				if (ctx.attacker instanceof WandOfLivingEarth.EarthGuardian
+						|| ctx.attacker instanceof MirrorImage
+						|| ctx.attacker instanceof PrismaticImage) {
+					Badges.validateDeathFromFriendlyMagic();
+				}
+				Dungeon.fail(ctx.attacker);
+				GLog.n(Messages.capitalize(
+					Messages.get(Char.class, "kill", ctx.attacker.name())));
+			} else if (ctx.attacker == Dungeon.hero) {
+				GLog.i(Messages.capitalize(
+					Messages.get(Char.class, "defeat", ctx.defender.name())));
+			}
+		}
+	}
+
+	/**
+	 * 显示未命中的视觉和听觉反馈
+	 */
+	private void showMissFeedback(DamageContext ctx) {
+		if (ctx.defender.sprite != null) {
+			// 检查是否是雪貂绒球闪避
+			if (tuftDodged) {
+				if (Messages.lang() == Languages.ENGLISH && Random.Int(10) == 0) {
+					ctx.defender.sprite.showStatusWithIcon(
+						CharSprite.NEUTRAL, "dooked", FloatingText.TUFT);
+				} else {
+					ctx.defender.sprite.showStatusWithIcon(
+						CharSprite.NEUTRAL, ctx.defender.defenseVerb(), FloatingText.TUFT);
+				}
+			} else {
+				ctx.defender.sprite.showStatus(
+					CharSprite.NEUTRAL, ctx.defender.defenseVerb());
+			}
+		}
+		tuftDodged = false; // 重要：重置状态
+
+		if (ctx.visibleFight) {
+			Sample.INSTANCE.play(Assets.Sounds.MISS);
+		}
+
+		// 湿婆手镯闪避回调
+		if (ctx.defender.buff(ShivaBangle.MultiArmBlows.class) != null) {
+			ctx.defender.buff(ShivaBangle.MultiArmBlows.class).onEvade();
+		}
+	}
+
+	// ==================== Damage 系统重构 ====================
+
+	private void handleHarvestBleed(int dmg) {
+		buff(Sickle.HarvestBleedTracker.class).detach();
+		if (!isImmune(Bleeding.class)) {
+			Bleeding b = buff(Bleeding.class);
+			if (b == null) b = new Bleeding();
+			b.announced = false;
+			b.set(dmg, Sickle.HarvestBleedTracker.class);
+			b.attachTo(this);
+			sprite.showStatus(CharSprite.WARNING, Messages.titleCase(b.name()) + " " + (int)b.level());
+		}
+	}
+
+	private boolean handleDispellingMagic(Object src, int dmg) {
+		PotionOfDispelling.DispellingMini buff = buff(PotionOfDispelling.DispellingMini.class);
+		return buff != null && buff.handleMagicDamage(src, dmg);
+	}
+
+	private int distributeLifeLinkDamage(int dmg, Object src, DamageType type) {
+		if (src instanceof LifeLink || src instanceof Hunger || buff(LifeLink.class) == null) return dmg;
+		HashSet<LifeLink> links = buffs(LifeLink.class);
+		for (LifeLink link : links.toArray(new LifeLink[0])) {
+			if (Actor.findById(link.object) == null) { links.remove(link); link.detach(); }
+		}
+		int perTarget = (int) Math.ceil(dmg / (float) (links.size() + 1));
+		for (LifeLink link : links) {
+			Char ch = (Char) Actor.findById(link.object);
+			if (ch != null) {
+				ch.damage(perTarget, link, type);
+				if (!ch.isAlive()) {
+					link.detach();
+					if (ch == Dungeon.hero) {
+						Badges.validateDeathFromFriendlyMagic();
+						Dungeon.fail(src);
+						GLog.n(Messages.get(LifeLink.class, "ondeath"));
+					}
+				}
+			}
+		}
+		return perTarget;
+	}
+
+	private float applyDamageReductions(float damage, Object src) {
+		// 全局百分比减伤
+		if (!(src instanceof Char) && Dungeon.hero.alignment == alignment
+				&& Dungeon.hero.buff(AuraOfProtection.AuraBuff.class) != null
+				&& (Dungeon.level.distance(pos, Dungeon.hero.pos) <= 2 || buff(LifeLinkSpell.LifeLinkSpellBuff.class) != null)) {
+			damage *= 0.9f - 0.1f * Dungeon.hero.pointsInTalent(Talent.AURA_OF_PROTECTION);
+		}
+		if (buff(PowerOfMany.PowerBuff.class) != null) {
+			damage *= (buff(LifeLinkSpell.LifeLinkSpellBuff.class) != null) 
+				? 0.70f - 0.05f * Dungeon.hero.pointsInTalent(Talent.LIFE_LINK) : 0.75f;
+		}
+
+		// 状态清理与修正
+		if (buff(Terror.class) != null) buff(Terror.class).recover();
+		if (buff(Dread.class) != null) buff(Dread.class).recover();
+		if (buff(Charm.class) != null) buff(Charm.class).recover(src);
+		if (buff(Frost.class) != null) Buff.detach(this, Frost.class);
+		if (buff(MagicalSleep.class) != null) Buff.detach(this, MagicalSleep.class);
+
+		// 增伤因子
+		if (buff(Doom.class) != null && !isImmune(Doom.class)) damage *= 1.67f;
+		if (alignment != Alignment.ALLY && buff(DeathMark.DeathMarkTracker.class) != null) damage *= 1.25f;
+		return damage;
+	}
+
+	/**
+	 * 阶段4: 免疫与抗性判定。
+	 * 注意: 抵抗/免疫必须基于实际伤害来源类 (src.getClass()) 而非 DamageType ——
+	 * 上游的 resist()/isImmune() 是类匹配体系 (c.isAssignableFrom(src.getClass()))，
+	 * 例如魔法伤害的来源可以是任意法杖/卷轴/护符类，无法由枚举唯一确定。
+	 * DamageType 仅用于图标与魔法分类 (见 applySpecialDefense)。
+	 */
+	private float applyResistancesAndChamps(float damage, Object src, DamageType type) {
+		Class<?> effectClass = src.getClass();
+		damage = isImmune(effectClass) ? 0 : damage * resist(effectClass);
+		// 冠军敌人减免
+		for (ChampionEnemy buff : buffs(ChampionEnemy.class)) {
+			damage = (int) Math.ceil(damage * buff.damageTakenFactor());
+		}
+		return damage;
+	}
+
+	private int applySpecialDefense(int dmg, DamageType type) {
+		// 魔法伤害特殊减免
+		if (type.isMagical()) {
+			dmg -= AntiMagic.drRoll(this, glyphLevel(AntiMagic.class));
+			if (buff(ArcaneArmor.class) != null) dmg -= Random.NormalIntRange(0, buff(ArcaneArmor.class).level());
+			if (dmg < 0) dmg = 0;
+		}
+		// 麻痹处理
+		if (buff(Paralysis.class) != null) buff(Paralysis.class).processDamage(dmg);
+		return dmg;
+	}
+
+	private void applyFinalDamageAndDeath(int dmg, Object src, DamageType type) {
+		// 护盾激活逻辑
+		BrokenSeal.WarriorShield shield = buff(BrokenSeal.WarriorShield.class);
+		if (!(src instanceof Hunger) && dmg > 0 && (HP <= HT / 2 || HP + shielding() - dmg <= HT / 2)
+				&& shield != null && !shield.coolingDown()) {
+			sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(shield.maxShield()), FloatingText.SHIELDING);
+			shield.activate();
+		}
+
+		int shielded = dmg;
+		// 使用 ShieldBuff.processDamage: 按 shieldUsePriority 排序消耗、跳过0护盾、
+		// 并在英雄护盾被击破时触发战士 ProvokedAnger 天赋
+		dmg = ShieldBuff.processDamage(this, dmg, src);
+		shielded -= dmg;
+		HP -= dmg;
+
+		// Grim 附魔特效
+		if (HP > 0 && buff(Grim.GrimTracker.class) != null) {
+			float finalChance = buff(Grim.GrimTracker.class).maxChance * (float) Math.pow(((HT - HP) / (float) HT), 2);
+			if (Random.Float() < finalChance) {
+				int extraDmg = Math.round(HP * resist(Grim.class));
+				dmg += extraDmg; HP -= extraDmg;
+				sprite.emitter().burst(ShadowParticle.UP, 5);
+				if (!isAlive() && buff(Grim.GrimTracker.class).qualifiesForBadge) Badges.validateGrimWeapon();
+			}
+		}
+
+		// Kinetic 储存
+		if (HP < 0 && src instanceof Char && alignment == Alignment.ENEMY) {
+			Kinetic.KineticTracker tracker = ((Char) src).buff(Kinetic.KineticTracker.class);
+			if (tracker != null) {
+				int dmgToAdd = -HP - tracker.conservedDamage;
+				dmgToAdd = Math.round(dmgToAdd * Weapon.Enchantment.genericProcChanceMultiplier((Char) src));
+				if (dmgToAdd > 0) Buff.affect((Char) src, Kinetic.ConservedDamage.class).setBonus(dmgToAdd);
+				tracker.detach();
+			}
+		}
+
+		showDamageIcon(dmg + shielded, src, type);
+		if (HP < 0) HP = 0;
+		if (!isAlive()) die(src);
+		else if (HP == 0 && buff(DeathMark.DeathMarkTracker.class) != null) DeathMark.processFearTheReaper(this);
+	}
+
+	private void showDamageIcon(int totalDmg, Object src, DamageType type) {
+		if (sprite == null) return;
+		int icon = type.icon;
+		// 特殊职业: 狙击手远程/武僧徒手攻击显示无视护甲图标
+		if (src == Dungeon.hero
+				&& (Dungeon.hero.subClass == HeroSubClass.SNIPER
+					&& !Dungeon.level.adjacent(Dungeon.hero.pos, pos)
+					&& Dungeon.hero.belongings.attackingWeapon() instanceof MissileWeapon
+				|| Dungeon.hero.buff(MonkEnergy.MonkAbility.UnarmedAbilityTracker.class) != null)) {
+			icon = FloatingText.PHYS_DMG_NO_BLOCK;
+		}
+		sprite.showStatusWithIcon(CharSprite.NEGATIVE, Integer.toString(totalDmg), icon);
+	}
+
+	// ==================== Damage 系统重构 ====================
 }

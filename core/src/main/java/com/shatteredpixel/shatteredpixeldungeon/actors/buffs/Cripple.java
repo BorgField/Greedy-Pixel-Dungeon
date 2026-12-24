@@ -21,6 +21,8 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.Attr;
+
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 
 public class Cripple extends FlavourBuff {
@@ -40,5 +42,15 @@ public class Cripple extends FlavourBuff {
 	@Override
 	public float iconFadePercent() {
 		return Math.max(0, (DURATION - visualcooldown()) / DURATION);
+	}
+
+	@Override
+	protected void applyMods() {
+		if (target != null) target.mods.mul( this, Attr.SPEED, 0.5f );
+	}
+
+	@Override
+	protected void clearMods() {
+		if (target != null) target.mods.clear( this );
 	}
 }

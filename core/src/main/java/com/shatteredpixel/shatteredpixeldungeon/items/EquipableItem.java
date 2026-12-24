@@ -158,4 +158,21 @@ public abstract class EquipableItem extends Item {
 
 	public void activate( Char ch ){}
 
+	// ========== 属性修正 ==========
+	// 与 activate() 解耦：activate 在部分子类里被覆写且不调用 super，
+	// 所以修正由各槽位基类在装备/卸下的成功分支里显式调用。
+	// 默认空实现，子类按需覆写（见 RingOfMight / RingOfForce 等）。
+
+	/** 把本装备的属性修正注册到 owner.mods。 */
+	public void applyMods( Hero owner ) {}
+
+	/** 撤销本装备注册的全部修正。 */
+	public void clearMods( Hero owner ) {}
+
+	/** 读档后整体重建用：先清空本装备旧修正再重新注册。 */
+	public final void refreshMods( Hero owner ) {
+		clearMods( owner );
+		applyMods( owner );
+	}
+
 }

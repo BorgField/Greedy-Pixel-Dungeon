@@ -6,6 +6,10 @@
 -keep class * extends com.watabou.glscripts.Script
 -keep class * implements com.watabou.utils.Bundlable
 
+# 事件订阅索引由注解处理器生成，由 EventManager 静态调用。
+# 现在已不依赖反射，这条 keep 是防御性的：万一将来改回按名反射，至少不会静默失效。
+-keep class com.shatteredpixel.shatteredpixeldungeon.events.EventSubscriberIndex { *; }
+
 # retained to support meaningful stack traces
 # note that the mapping file must be referenced in order to make sense of line numbers
 # mapping file can be found in core/build/outputs/mapping after running a release build

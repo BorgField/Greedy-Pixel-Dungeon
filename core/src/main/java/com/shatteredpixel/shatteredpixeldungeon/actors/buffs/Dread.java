@@ -21,6 +21,8 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.Attr;
+
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
@@ -131,4 +133,14 @@ public class Dread extends Buff {
 		}
 	}
 
+
+	@Override
+	protected void applyMods() {
+		if (target != null) target.mods.mul( this, Attr.SPEED, 2f );
+	}
+
+	@Override
+	protected void clearMods() {
+		if (target != null) target.mods.clear( this );
+	}
 }

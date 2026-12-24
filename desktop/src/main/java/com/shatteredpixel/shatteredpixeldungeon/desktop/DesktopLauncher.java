@@ -28,6 +28,7 @@ import com.badlogic.gdx.backends.lwjgl3.Lwjgl3FileHandle;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Preferences;
 import com.badlogic.gdx.utils.SharedLibraryLoader;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
+import com.shatteredpixel.shatteredpixeldungeon.custom.aitest.AiTestHarness;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.services.news.News;
 import com.shatteredpixel.shatteredpixeldungeon.services.news.NewsImpl;
@@ -39,6 +40,7 @@ import com.watabou.utils.Point;
 
 import org.lwjgl.util.tinyfd.TinyFileDialogs;
 
+import java.io.File;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.Locale;
@@ -71,6 +73,11 @@ public class DesktopLauncher {
 			@Override
 			public void uncaughtException(Thread thread, Throwable throwable) {
 				Game.reportException(throwable);
+				if (System.getProperty(AiTestHarness.PROP_SCENARIO) != null) {
+					// AI 测试模式：不弹系统对话框，直接失败退出
+					throwable.printStackTrace(System.err);
+					Runtime.getRuntime().halt(1);
+				}
 				StringWriter sw = new StringWriter();
 				PrintWriter pw = new PrintWriter(sw);
 				throwable.printStackTrace(pw);
@@ -165,6 +172,21 @@ public class DesktopLauncher {
 			baseFileType = Files.FileType.Absolute;
 		}
 
+		final boolean aiTest = System.getProperty(AiTestHarness.PROP_SCENARIO) != null;
+		if (aiTest) {
+			// AI 测试：使用独立的数据目录，绝不触碰玩家的真实存档/偏好
+			String home = System.getProperty(AiTestHarness.PROP_HOME);
+			if (home == null || home.isEmpty()) {
+				home = "build/aitest-home";
+			}
+			File dir = new File(home).getAbsoluteFile();
+			if (!dir.exists()) {
+				dir.mkdirs();
+			}
+			basePath = dir.getPath() + File.separator;
+			baseFileType = Files.FileType.Absolute;
+		}
+
 		config.setPreferencesConfig( basePath, baseFileType );
 		SPDSettings.set( new Lwjgl3Preferences( new Lwjgl3FileHandle(basePath + SPDSettings.DEFAULT_PREFS_FILE, baseFileType) ));
 		FileUtils.setDefaultFileProperties( baseFileType, basePath );
@@ -186,6 +208,17 @@ public class DesktopLauncher {
 		config.setWindowIcon("icons/icon_16.png", "icons/icon_32.png", "icons/icon_48.png",
 				"icons/icon_64.png", "icons/icon_128.png", "icons/icon_256.png");
 
+		if (aiTest) {
+			// 隐藏窗口 + 关音频：AI 测试在后台无感知运行
+			config.setInitialVisible(false);
+			config.disableAudio(true);
+			config.setWindowedMode(720, 480);
+		}
+
 		new Lwjgl3Application(new ShatteredPixelDungeon(new DesktopPlatformSupport()), config);
+
+		if (aiTest) {
+			System.exit(AiTestHarness.exitCode());
+		}
 	}
 }

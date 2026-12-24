@@ -26,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Awareness;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Dread;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicalSight;
@@ -43,6 +44,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Imp;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Wandmaker;
+import com.shatteredpixel.shatteredpixeldungeon.custom.buffs.AbsoluteBlindness;
+import com.shatteredpixel.shatteredpixeldungeon.custom.buffs.modifier.LevelSwitchListener;
+import com.shatteredpixel.shatteredpixeldungeon.events.EventManager;
 import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
@@ -51,6 +55,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesi
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
+import com.shatteredpixel.shatteredpixeldungeon.items.sets.EquipmentSet;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfRegrowth;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
@@ -172,7 +177,6 @@ public class Dungeon {
 				} else {
 					lim.count = 0;
 				}
-				
 			}
 		}
 
@@ -230,6 +234,12 @@ public class Dungeon {
 	}
 	
 	public static void init() {
+
+		// 初始化事件系统（自动扫描并注册订阅类）
+		EventManager.init();
+		
+		// 初始化套装系统
+		EquipmentSet.initializeSets();
 
 		initialVersion = version = Game.versionCode;
 		challenges = SPDSettings.challenges();
@@ -494,11 +504,23 @@ public class Dungeon {
 				}
 			}
 		}
-		
-		Light light = hero.buff( Light.class );
-		hero.viewDistance = light == null ? level.viewDistance : Math.max( Light.DISTANCE, level.viewDistance );
-		
+
+		Light light = hero.buff(Light.class);
+		int viewDistance = (light == null) ? level.viewDistance : Math.max(Light.DISTANCE, level.viewDistance);
+
+		for (Buff buff : hero.buffs()) {
+			viewDistance += (int) buff.visionModifier();// 将每个buff提供的视野修正值加到总视野上
+		}
+		// 3. 应用最终计算出的视野
+		hero.viewDistance = viewDistance;
+
 		hero.curAction = hero.lastAction = null;
+
+		if (hero.buff(AbsoluteBlindness.class) != null) {
+			hero.viewDistance = 0;
+		}
+
+		LevelSwitchListener.onLevelSwitch();
 
 		observe();
 		try {
@@ -680,7 +702,7 @@ public class Dungeon {
 			Bundle badges = new Bundle();
 			Badges.saveLocal( badges );
 			bundle.put( BADGES, badges );
-			
+
 			FileUtils.bundleToFile( GamesInProgress.gameFile(save), bundle);
 			
 		} catch (IOException e) {
@@ -710,6 +732,7 @@ public class Dungeon {
 	}
 	
 	public static void loadGame( int save ) throws IOException {
+		EventManager.init();
 		loadGame( save, true );
 	}
 	

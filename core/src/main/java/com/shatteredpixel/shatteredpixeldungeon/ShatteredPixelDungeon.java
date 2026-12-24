@@ -21,6 +21,7 @@
 
 package com.shatteredpixel.shatteredpixeldungeon;
 
+import com.shatteredpixel.shatteredpixeldungeon.custom.aitest.AiTestHarness;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.TitleScene;
@@ -106,7 +107,20 @@ public class ShatteredPixelDungeon extends Game {
 		Sample.INSTANCE.volume( SPDSettings.SFXVol()*SPDSettings.SFXVol()/100f );
 
 		Sample.INSTANCE.load( Assets.Sounds.all );
-		
+
+		AiTestHarness.onGameCreate();
+	}
+
+	@Override
+	protected void update() {
+		super.update();
+		AiTestHarness.tick();
+	}
+
+	@Override
+	protected void logException(Throwable tr) {
+		AiTestHarness.onException(tr);
+		super.logException(tr);
 	}
 
 	@Override
