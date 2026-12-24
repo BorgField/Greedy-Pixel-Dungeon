@@ -135,7 +135,9 @@ public class BuffIndicator extends Component {
 	public static final int TRINITY_FORM= 82;
 	public static final int MANY_POWER  = 83;
 	public static final int SEAL_SHIELD = 84;
-	public static final int MINIPOTION  = 85;
+	public static final int THROWN_WEP  = 85;
+	// 86：原 MINIPOTION 让位给上游 v3.2.0 的 THROWN_WEP（图集槽位 85）
+	public static final int MINIPOTION  = 86;
 
 	public static final int SIZE_SMALL  = 7;
 	public static final int SIZE_LARGE  = 16;

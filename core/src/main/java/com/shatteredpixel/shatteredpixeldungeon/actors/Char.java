@@ -339,7 +339,6 @@ public abstract class Char extends Actor {
 			if (Dungeon.hero.subClass == HeroSubClass.FREERUNNER){
 				Buff.affect(Dungeon.hero, Momentum.class).gainStack();
 			}
-			Dungeon.hero.justMoved = true;
 
 			Dungeon.hero.busy();
 		}
@@ -505,8 +504,10 @@ public abstract class Char extends Actor {
 		//if accuracy or evasion are large enough, treat them as infinite.
 		//note that infinite evasion beats infinite accuracy
 		if (defStat >= INFINITE_EVASION){
+			hitMissIcon = FloatingText.getMissReasonIcon(attacker, acuStat, defender, INFINITE_EVASION);
 			return false;
 		} else if (acuStat >= INFINITE_ACCURACY){
+			hitMissIcon = FloatingText.getHitReasonIcon(attacker, INFINITE_ACCURACY, defender, defStat);
 			return true;
 		}
 
@@ -542,17 +543,18 @@ public abstract class Char extends Actor {
 			// + 3%/5%
 			defRoll *= 1.01f + 0.02f*Dungeon.hero.pointsInTalent(Talent.BLESS);
 		}
-
-		if (defRoll < acuRoll && (defRoll*FerretTuft.evasionMultiplier()) >= acuRoll){
-			tuftDodged = true;
-		}
 		defRoll *= FerretTuft.evasionMultiplier();
 
-		return acuRoll >= defRoll;
+		if (acuRoll >= defRoll){
+			hitMissIcon = FloatingText.getHitReasonIcon(attacker, acuRoll, defender, defRoll);
+			return true;
+		} else {
+			hitMissIcon = FloatingText.getMissReasonIcon(attacker, acuRoll, defender, defRoll);
+			return false;
+		}
 	}
 
-	//TODO this is messy and hacky atm, should consider standardizing this so we can have many 'dodge reasons'
-	private static boolean tuftDodged = false;
+	private static int hitMissIcon = -1;
 
 	public int attackSkill( Char target ) {
 		return 0;
@@ -1284,7 +1286,7 @@ public abstract class Char extends Actor {
 	 */
 	private void calculateHit(DamageContext ctx) {
 		ctx.isHit = hit(ctx.attacker, ctx.defender, ctx.accuracyMultiplier, false);
-		// tuftDodged 已在 hit 静态方法中设置
+		// 未命中原因图标由 hit() 写入 hitMissIcon（上游 v3.2.0 机制）
 	}
 
 	/**
@@ -1616,22 +1618,19 @@ public abstract class Char extends Actor {
 	 */
 	private void showMissFeedback(DamageContext ctx) {
 		if (ctx.defender.sprite != null) {
-			// 检查是否是雪貂绒球闪避
-			if (tuftDodged) {
-				if (Messages.lang() == Languages.ENGLISH && Random.Int(10) == 0) {
-					ctx.defender.sprite.showStatusWithIcon(
-						CharSprite.NEUTRAL, "dooked", FloatingText.TUFT);
+			// 未命中原因图标由 hit() 写入 hitMissIcon（上游 v3.2.0 机制，取代旧的 tuftDodged）
+			if (hitMissIcon != -1) {
+				if (hitMissIcon == FloatingText.MISS_TUFT && Messages.lang() == Languages.ENGLISH && Random.Int(10) == 0) {
+					ctx.defender.sprite.showStatusWithIcon(CharSprite.NEUTRAL, "dooked", hitMissIcon);
 				} else {
-					ctx.defender.sprite.showStatusWithIcon(
-						CharSprite.NEUTRAL, ctx.defender.defenseVerb(), FloatingText.TUFT);
+					ctx.defender.sprite.showStatusWithIcon(CharSprite.NEUTRAL, ctx.defender.defenseVerb(), hitMissIcon);
 				}
+				hitMissIcon = -1;
 			} else {
 				ctx.defender.sprite.showStatus(
 					CharSprite.NEUTRAL, ctx.defender.defenseVerb());
 			}
 		}
-		tuftDodged = false; // 重要：重置状态
-
 		if (ctx.visibleFight) {
 			Sample.INSTANCE.play(Assets.Sounds.MISS);
 		}
@@ -1794,6 +1793,11 @@ public abstract class Char extends Actor {
 				|| Dungeon.hero.buff(MonkEnergy.MonkAbility.UnarmedAbilityTracker.class) != null)) {
 			icon = FloatingText.PHYS_DMG_NO_BLOCK;
 		}
+		if ((icon == FloatingText.PHYS_DMG || icon == FloatingText.PHYS_DMG_NO_BLOCK) && hitMissIcon != -1){
+			if (icon == FloatingText.PHYS_DMG_NO_BLOCK) hitMissIcon += 18; //extra row
+			icon = hitMissIcon;
+		}
+		hitMissIcon = -1;
 		sprite.showStatusWithIcon(CharSprite.NEGATIVE, Integer.toString(totalDmg), icon);
 	}
 
