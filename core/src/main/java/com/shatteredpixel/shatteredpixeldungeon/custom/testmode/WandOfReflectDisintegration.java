@@ -3,6 +3,8 @@ package com.shatteredpixel.shatteredpixeldungeon.custom.testmode;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.DamageType;
+import com.shatteredpixel.shatteredpixeldungeon.actors.ElementType;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.custom.utils.BallisticaReal;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Beam;
@@ -196,9 +198,9 @@ public class WandOfReflectDisintegration extends WandOfDisintegration {
             wandProc(ch, chargesPerCast());
             int damage = Math.round(damageRoll(lvl)*reflectionDamageFactor(reflection));
             if(!ch.equals(curUser)) {
-                ch.damage(damage, this);
+                ch.damage(damage, this, DamageType.MAGICAL, ElementType.MAGIC);
             }else{
-                ch.damage(damage/6, this);
+                ch.damage(damage/6, this, DamageType.MAGICAL, ElementType.MAGIC);
             }
             ch.sprite.centerEmitter().burst( PurpleParticle.BURST, Random.IntRange( 1, 2 ) );
             ch.sprite.flash();

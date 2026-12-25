@@ -21,6 +21,9 @@
 
 package com.shatteredpixel.shatteredpixeldungeon.actors.mobs;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.DamageType;
+import com.shatteredpixel.shatteredpixeldungeon.actors.ElementType;
+
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
@@ -204,7 +207,7 @@ public class Eye extends Mob {
 					}
 				}
 
-				ch.damage( dmg, new DeathGaze() );
+				ch.damage( dmg, new DeathGaze(), DamageType.MAGICAL, ElementType.MAGIC );
 
 				if (Dungeon.level.heroFOV[pos]) {
 					ch.sprite.flash();
