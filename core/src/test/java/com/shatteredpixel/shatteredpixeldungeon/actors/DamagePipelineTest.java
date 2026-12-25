@@ -13,7 +13,7 @@ public class DamagePipelineTest {
     public void roundTotalRoundsOnlyAfterSummingAllSegments() {
         List<DamageSegment> segments = new ArrayList<>();
         for (int i = 0; i < 7; i++) {
-            segments.add(new DamageSegment(DamageType.PHYSICAL, ElementType.NONE, 1.4f));
+            segments.add(new DamageSegment(DamageType.PHYSICAL, 1.4f));
         }
 
         assertEquals(10, DamagePipeline.roundTotal(segments));
@@ -30,9 +30,9 @@ public class DamagePipelineTest {
     @Test
     public void roundTotalAppliesPerSegmentDefenseBeforeOneFinalRound() {
         List<DamageSegment> segments = new ArrayList<>();
-        DamageSegment first = new DamageSegment(DamageType.PHYSICAL, ElementType.NONE, 2.4f);
+        DamageSegment first = new DamageSegment(DamageType.PHYSICAL, 2.4f);
         first.defenseRoll = 1;
-        DamageSegment second = new DamageSegment(DamageType.PHYSICAL, ElementType.NONE, 2.4f);
+        DamageSegment second = new DamageSegment(DamageType.PHYSICAL, 2.4f);
         second.defenseRoll = -3;
         segments.add(first);
         segments.add(second);
@@ -58,7 +58,7 @@ public class DamagePipelineTest {
         assertEquals(0f, DamagePipeline.criticalMultiplier(Float.POSITIVE_INFINITY), 0f);
 
         List<DamageSegment> segments = new ArrayList<>();
-        segments.add(new DamageSegment(DamageType.PHYSICAL, ElementType.NONE, Float.POSITIVE_INFINITY));
+        segments.add(new DamageSegment(DamageType.PHYSICAL, Float.POSITIVE_INFINITY));
         assertEquals(0, DamagePipeline.roundTotal(segments));
     }
 

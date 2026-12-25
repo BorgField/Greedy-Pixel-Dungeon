@@ -22,8 +22,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.mobs;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageType;
-import com.shatteredpixel.shatteredpixeldungeon.actors.ElementType;
-
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
@@ -512,7 +510,7 @@ public abstract class YogFist extends Mob {
 			Char enemy = this.enemy;
 			if (hit( this, enemy, true )) {
 
-				enemy.damage( Random.NormalIntRange(10, 20), new LightBeam(), DamageType.MAGICAL, ElementType.MAGIC );
+				enemy.damage(Random.NormalIntRange(10, 20), new LightBeam(), DamageType.MAGICAL);
 				Buff.prolong( enemy, Blindness.class, Blindness.DURATION/2f );
 
 				if (!enemy.isAlive() && enemy == Dungeon.hero) {
@@ -578,7 +576,7 @@ public abstract class YogFist extends Mob {
 			Char enemy = this.enemy;
 			if (hit( this, enemy, true )) {
 
-				enemy.damage( Random.NormalIntRange(10, 20), new DarkBolt(), DamageType.MAGICAL, ElementType.MAGIC );
+				enemy.damage(Random.NormalIntRange(10, 20), new DarkBolt(), DamageType.MAGICAL);
 
 				Light l = enemy.buff(Light.class);
 				if (l != null){

@@ -190,17 +190,15 @@ public abstract class Char extends Actor {
 		final Char attacker;
 		final Object src;
 		final DamageType type;
-		final ElementType element;
 		final ArrayList<DamageSegment> segments;
 		final boolean attackModifiersApplied;
 
-		TypedDamageCall(Char target, Char attacker, Object src, DamageType type, ElementType element,
+		TypedDamageCall(Char target, Char attacker, Object src, DamageType type,
 				ArrayList<DamageSegment> segments, boolean attackModifiersApplied) {
 			this.target = target;
 			this.attacker = attacker;
 			this.src = src;
 			this.type = type;
-			this.element = element;
 			this.segments = segments;
 			this.attackModifiersApplied = attackModifiersApplied;
 		}
@@ -465,15 +463,6 @@ public abstract class Char extends Actor {
 		return true;
 	}
 
-	/**
-	 * Returns the type used by this character's direct attack. Monsters can
-	 * override this method. A wielded weapon type takes precedence for Heroes.
-	 */
-	/** 返回普通攻击携带的元素。旧攻击默认没有元素，迁移调用点时覆写此方法。 */
-	public ElementType attackElementType(Char defender) {
-		return ElementType.NONE;
-	}
-
 	/** 普通攻击默认可暴击。魔法或元素攻击可由来源明确覆写资格。 */
 	public boolean attackCanCritical(Char defender) {
 		return !attackDamageType(defender).isMagical();
@@ -652,7 +641,7 @@ public abstract class Char extends Actor {
 			int b = potion.getCount();
 			if(a > 0 && b > 0) {
 				Burning burn = new Burning();
-				this.damage((int) (this.HT * 0.10f * a), burn, DamageType.BURNING, ElementType.FIRE);}
+				this.damage((int) (this.HT * 0.10f * a), burn, DamageType.FIRE);}
 				potion.lossCount(1);
 			if(!this.isActive()){
 
@@ -740,32 +729,26 @@ public abstract class Char extends Actor {
 	public void damage( int dmg, Object src ) {
 		TypedDamageCall call = takeTypedDamageCall(this, src);
 		DamageType type = call == null ? inferDamageType(src) : call.type;
-		ElementType element = call == null ? elementForType(type) : call.element;
-		applyDamagePipeline(dmg, src, type, element, call);
+		applyDamagePipeline(dmg, src, type, call);
 	}
 
+	/** 显式声明伤害类型，仍经过 Hero/Mob/Boss 的旧受伤覆写。 */
 	public void damage( int dmg, Object src, DamageType type ) {
-		if (type == null) type = inferDamageType(src);
-		damage(dmg, src, type, elementForType(type));
-	}
-
-	/** 显式声明伤害分类和元素，仍经过 Hero/Mob/Boss 的旧受伤覆写。 */
-	public void damage(int dmg, Object src, DamageType type, ElementType element) {
 		deliverTypedDamage(dmg, src, type == null ? inferDamageType(src) : type,
-				element == null ? ElementType.NONE : element, null, false, null);
+				null, false, null);
 	}
 
 	/** 通过不可变请求对象结算伤害，便于调用方记录与组合来源信息。 */
 	public void damage(int dmg, DamageRequest request) {
 		if (request == null) return;
-		deliverTypedDamage(dmg, request.source, request.type, request.element,
+		deliverTypedDamage(dmg, request.source, request.type,
 				null, false, request.attacker);
 	}
 
-	private void deliverTypedDamage(int dmg, Object src, DamageType type, ElementType element,
+	private void deliverTypedDamage(int dmg, Object src, DamageType type,
 			ArrayList<DamageSegment> segments, boolean attackModifiersApplied, Char attacker) {
 		ArrayList<TypedDamageCall> calls = TYPED_DAMAGE_CALLS.get();
-		TypedDamageCall call = new TypedDamageCall(this, attacker, src, type, element,
+		TypedDamageCall call = new TypedDamageCall(this, attacker, src, type,
 				segments, attackModifiersApplied);
 		calls.add(call);
 		try {
@@ -790,19 +773,8 @@ public abstract class Char extends Actor {
 		return null;
 	}
 
-	private static ElementType elementForType(DamageType type) {
-		switch (type) {
-			case BURNING: case BURST_BURNING: return ElementType.FIRE;
-			case FROST: return ElementType.ICE;
-			case SHOCKING: return ElementType.ELECTRIC;
-			case TOXIC: case POISON: return ElementType.POISON;
-			case CORROSION: case OOZE: return ElementType.ACID;
-			default: return ElementType.NONE;
-		}
-	}
-
 	private void applyDamagePipeline(int dmg, Object src, DamageType type,
-			ElementType element, TypedDamageCall call) {
+			TypedDamageCall call) {
 		if (!isAlive() || dmg < 0) return;
 
 		// 阶段 0: 特殊中断处理 (驱散、无敌)
@@ -819,10 +791,11 @@ public abstract class Char extends Actor {
 					? sourceChar.mods.resolveF(Attr.DAMAGE_MULTIPLIER, 1f) : 1f;
 			rawDmg = Math.max(0, Math.round(rawDmg * outgoing
 					* mods.resolveF(Attr.DAMAGE_TAKEN_MULTIPLIER, 1f)));
-			if (element.isElemental()) {
-				int defense = Math.max(0, Math.round(mods.resolveF(element.defenseAttr, 0f)));
+			Attr defenseAttr = type.defenseAttr();
+			if (defenseAttr != null) {
+				int defense = Math.max(0, Math.round(mods.resolveF(defenseAttr, 0f)));
 				rawDmg = Math.max(0, rawDmg - (defense == 0 ? 0
-						: Random.NormalIntRange(Math.round(defense * 0.2f), defense)));
+						: Random.NormalIntRange(DamagePipeline.defenseLowerBound(defense), defense)));
 			}
 		}
 
@@ -871,20 +844,20 @@ public abstract class Char extends Actor {
 		roundedDmg = CombatModifier.INSTANCE.damage(this, roundedDmg, src);
 
 		// 阶段 7: 最终结算 (护盾、附魔特效、死亡判定)
-		applyFinalDamageAndDeath(roundedDmg, src, type, element);
+		applyFinalDamageAndDeath(roundedDmg, src, type);
 	}
 
 	private DamageType inferDamageType(Object src) {
 		// 兼容推断逻辑：仅为未迁移的三参调用提供兜底，新代码应显式传类型
 		if (src instanceof Hunger) return DamageType.HUNGER;
-		if (src instanceof Burning) return DamageType.BURNING;
-		if (src instanceof Frost || src instanceof Chill) return DamageType.FROST;
-		if (src instanceof Electricity) return DamageType.SHOCKING;
+		if (src instanceof Burning) return DamageType.FIRE;
+		if (src instanceof Frost || src instanceof Chill) return DamageType.ICE;
+		if (src instanceof Electricity) return DamageType.ELECTRIC;
 		if (src instanceof Bleeding) return DamageType.BLEEDING;
-		if (src instanceof ToxicGas) return DamageType.TOXIC;
-		if (src instanceof Corrosion) return DamageType.CORROSION;
+		if (src instanceof ToxicGas) return DamageType.POISON;
+		if (src instanceof Corrosion) return DamageType.ACID;
 		if (src instanceof Poison) return DamageType.POISON;
-		if (src instanceof Ooze) return DamageType.OOZE;
+		if (src instanceof Ooze) return DamageType.ACID;
 		if (src instanceof Viscosity.DeferedDamage) return DamageType.DEFERRED;
 		if (src instanceof Corruption) return DamageType.CORRUPTION;
 		if (src instanceof AscensionChallenge) return DamageType.AMULET;
@@ -1313,7 +1286,6 @@ public abstract class Char extends Actor {
 		public final float damageBonus;
 		public final float accuracyMultiplier;
 		public DamageType damageType = DamageType.PHYSICAL;
-		public ElementType elementType = ElementType.NONE;
 		/** 普通攻击默认可暴击，其他入口应显式关闭或提供自己的伤害段。 */
 		public boolean canCritical = true;
 		public final ArrayList<DamageSegment> segments = new ArrayList<>(2);
@@ -1430,8 +1402,7 @@ public abstract class Char extends Actor {
 			}
 			if (ctx.attacker != Dungeon.hero
 					&& Dungeon.hero.subClass == HeroSubClass.PRIEST) {
-				ctx.defender.damage(5 + Dungeon.hero.lvl, GuidingLight.INSTANCE,
-						DamageType.MAGICAL, ElementType.MAGIC);
+				ctx.defender.damage(5 + Dungeon.hero.lvl, GuidingLight.INSTANCE, DamageType.MAGICAL);
 			}
 		}
 
@@ -1551,25 +1522,11 @@ public abstract class Char extends Actor {
 			}
 		}
 		ctx.segments.clear();
-		ElementType element = attackElementType(ctx.defender);
-		ctx.elementType = element;
-		float physicalDamage = ctx.baseDamage;
-		DamageSegment physical = new DamageSegment(ctx.damageType, ElementType.NONE, physicalDamage);
-		physical.critical(ctx.canCritical,
+		DamageSegment primary = new DamageSegment(ctx.damageType, ctx.baseDamage);
+		primary.critical(ctx.canCritical,
 				ctx.attacker.mods.resolveF(Attr.CRITICAL_CHANCE, 0f),
 				ctx.attacker.mods.resolveF(Attr.CRITICAL_MULTIPLIER, 1.5f));
-		ctx.segments.add(physical);
-		if (element.isElemental()) {
-			float elementalDamage = ctx.attacker.mods.resolveF(element.damageAttr, 0f);
-			if (elementalDamage > 0f) {
-				ctx.baseDamage = physicalDamage + elementalDamage;
-				DamageSegment elemental = new DamageSegment(ctx.damageType, element, elementalDamage);
-				elemental.critical(ctx.canCritical,
-						ctx.attacker.mods.resolveF(Attr.CRITICAL_CHANCE, 0f),
-						ctx.attacker.mods.resolveF(Attr.CRITICAL_MULTIPLIER, 1.5f));
-				ctx.segments.add(elemental);
-			}
-		}
+		ctx.segments.add(primary);
 	}
 
 	/** 每个伤害段独立判定暴击，暴击倍率在防御前生效。 */
@@ -1584,17 +1541,17 @@ public abstract class Char extends Actor {
 		// 每个伤害段先独立经过对应防御，再合并。
 		for (DamageSegment segment : ctx.segments) {
 			float raw = Math.max(0f, segment.damage);
-			if (segment.elementType.isElemental()) {
+			Attr defenseAttr = segment.damageType.defenseAttr();
+			if (defenseAttr != null) {
 				int defense = Math.max(0, Math.round(
-						ctx.defender.mods.resolveF(segment.elementType.defenseAttr, 0f)));
-				int lower = Math.round(defense * 0.2f);
-				segment.defenseRoll = defense == 0 ? 0 : Random.NormalIntRange(lower, defense);
-				segment.effectiveDamage = Math.round(DamagePipeline.defend(raw, segment.defenseRoll));
+						ctx.defender.mods.resolveF(defenseAttr, 0f)));
+				segment.defenseRoll = defense == 0 ? 0
+						: Random.NormalIntRange(DamagePipeline.defenseLowerBound(defense), defense);
 			} else {
 				segment.defenseRoll = segment.damageType.ignoresArmor()
 						|| segment.damageType.isMagical() ? 0 : ctx.defenseRoll;
-				segment.effectiveDamage = Math.round(DamagePipeline.defend(raw, segment.defenseRoll));
 			}
+			segment.effectiveDamage = Math.round(DamagePipeline.defend(raw, segment.defenseRoll));
 		}
 		int segmentedDamage = DamagePipeline.roundTotal(ctx.segments);
 
@@ -1644,7 +1601,7 @@ public abstract class Char extends Actor {
 		// 施加基础伤害
 		int hpBefore = Math.max(0, ctx.defender.HP);
 		ctx.defender.deliverTypedDamage(ctx.effectiveDamage, ctx.attacker, ctx.damageType,
-				ElementType.NONE, ctx.segments, true, ctx.attacker);
+				ctx.segments, true, ctx.attacker);
 		DamageLog.logAttack(ctx.attacker, ctx.defender, ctx.segments, ctx.effectiveDamage, hpBefore);
 
 		// 火焰/冰霜附魔
@@ -1885,7 +1842,7 @@ public abstract class Char extends Actor {
 		return dmg;
 	}
 
-	private void applyFinalDamageAndDeath(int dmg, Object src, DamageType type, ElementType element) {
+	private void applyFinalDamageAndDeath(int dmg, Object src, DamageType type) {
 		int incomingDamage = Math.max(0, dmg);
 		int hpBefore = HP;
 		// 护盾激活逻辑
@@ -1929,7 +1886,7 @@ public abstract class Char extends Actor {
 		if (HP < 0) HP = 0;
 		if (!isAlive()) die(src);
 		else if (HP == 0 && buff(DeathMark.DeathMarkTracker.class) != null) DeathMark.processFearTheReaper(this);
-		EventManager.emit(new DamageResolvedEvent(new DamageResult(this, src, type, element,
+		EventManager.emit(new DamageResolvedEvent(new DamageResult(this, src, type,
 				incomingDamage, Math.max(0, hpBefore - Math.max(0, HP)), shielded, !isAlive())));
 	}
 

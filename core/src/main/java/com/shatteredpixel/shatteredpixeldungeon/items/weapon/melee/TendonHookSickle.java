@@ -8,7 +8,6 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageType;
-import com.shatteredpixel.shatteredpixeldungeon.actors.ElementType;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
@@ -121,7 +120,7 @@ public class TendonHookSickle extends MeleeWeapon {
         int damage = (int) (hero.HP * 0.33f);
         if (damage < 1) { damage = 1;}
         Bleeding bleeding = new Bleeding();
-        hero.damage(damage, bleeding, DamageType.BLEEDING, ElementType.NONE);
+        hero.damage(damage, bleeding, DamageType.BLEEDING);
     }
 
     public int damageRoll(int lvl) {
@@ -188,7 +187,7 @@ public class TendonHookSickle extends MeleeWeapon {
                 if (extraDmg < 1) extraDmg = 1;
                 // 对defender施加额外伤害
                 Bleeding bleeding = new Bleeding();
-                defender.damage( extraDmg, bleeding, DamageType.BLEEDING, ElementType.NONE);
+                defender.damage(extraDmg, bleeding, DamageType.BLEEDING);
                 // 添加视觉效果
                 if (defender.sprite.visible) {
                     Splash.at(defender.sprite.center(), PointF.PI, PointF.PI / 4,
@@ -368,7 +367,7 @@ public class TendonHookSickle extends MeleeWeapon {
                                                 for (int cell : pathCells) {
                                                     Char ch = Actor.findChar(cell);
                                                     if (ch != null && ch != hero && ch.alignment != Char.Alignment.ALLY) {
-                                                        ch.damage((int) (dmg*0.4f), hero, DamageType.PHYSICAL, ElementType.NONE);
+                                                        ch.damage((int) (dmg*0.4f), hero, DamageType.PHYSICAL);
                                                         Sample.INSTANCE.play(Assets.Sounds.HIT_STRONG);
                                                         Buff.prolong(ch, BloodBoil.class, 5);
                                                     }
@@ -438,7 +437,7 @@ public class TendonHookSickle extends MeleeWeapon {
                     active = false;
                     int damage = target.HP / 2;
                     Bleeding bleeding = new Bleeding();
-                    target.damage(damage, bleeding, DamageType.BLEEDING, ElementType.NONE);
+                    target.damage(damage, bleeding, DamageType.BLEEDING);
                     GLog.w(Messages.get(this, "energy_depleted"));
                     Buff.affect(target, PredatorCooldown.class, 150f);
                     detach();

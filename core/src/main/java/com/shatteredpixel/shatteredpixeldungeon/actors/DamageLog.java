@@ -40,7 +40,7 @@ public final class DamageLog {
             if (s.critical) {
                 critCount++;
             }
-            detail.append(typeLabel(s)).append(' ')
+            detail.append(typeName(s.damageType)).append(' ')
                     .append(number(s.damage))
                     .append("→").append(s.effectiveDamage);
             if (s.defenseRoll > 0) {
@@ -82,24 +82,29 @@ public final class DamageLog {
         }
     }
 
-    private static String typeLabel(DamageSegment s) {
-        String damage = s.damageType != null && s.damageType.isMagical() ? "法术" : "物理";
-        return damage + "/" + elementName(s.elementType);
-    }
-
-    private static String elementName(ElementType element) {
-        if (element == null) {
-            return "无";
+    private static String typeName(DamageType type) {
+        if (type == null) {
+            return "未知";
         }
-        switch (element) {
+        switch (type) {
+            case PHYSICAL: return "物理";
+            case PHYSICAL_NO_BLOCK: return "物理(破甲)";
+            case MAGICAL: return "法术";
+            case TRUE: return "真伤";
             case FIRE: return "火";
             case ICE: return "冰";
             case POISON: return "毒";
             case ACID: return "酸";
             case ELECTRIC: return "电";
-            case MAGIC: return "魔";
-            case NONE:
-            default: return "无";
+            case WATER: return "水";
+            case BLEEDING: return "流血";
+            case HUNGER: return "饥饿";
+            case PICK: return "镐";
+            case DEFERRED: return "延迟";
+            case CORRUPTION: return "腐败";
+            case AMULET: return "护符";
+            case OTHER:
+            default: return type.name();
         }
     }
 

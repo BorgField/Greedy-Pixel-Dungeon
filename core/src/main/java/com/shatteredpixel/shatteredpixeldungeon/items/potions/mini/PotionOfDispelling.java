@@ -8,7 +8,6 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageType;
-import com.shatteredpixel.shatteredpixeldungeon.actors.ElementType;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
@@ -166,7 +165,7 @@ public class PotionOfDispelling extends MiniPotion {
 
                 // 对攻击者造成相同的法术伤害
                 DM100.LightningBolt dm100 = new DM100.LightningBolt();
-                attacker.damage(damage, dm100, DamageType.MAGICAL_DISPELLING, ElementType.MAGIC);
+                attacker.damage(damage, dm100, DamageType.MAGICAL);
             } else {
                 // 没有攻击者时（如陷阱），只显示防御效果
                 Sample.INSTANCE.play(Assets.Sounds.HIT_MAGIC, 1, Random.Float(0.87f, 1.15f));

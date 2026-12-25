@@ -1,63 +1,79 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors;
 
 /**
- * 显式的伤害类型枚举，用于替代基于 instanceof 的伤害判断。
+ * 显式的一级伤害类型。
  * <p>
- * 每个枚举值自带默认伤害图标 (icon)，新增伤害类型时必须提供；
- * {@link #isMagical()} 用于判定是否走魔法减伤/反魔逻辑。
+ * 物理、魔法、真伤与各元素伤害彼此独立、平等；一次伤害只属于一个类型。
+ * 旧的元素标签（燃烧、冰霜、电击、毒气、腐蚀等）已归并到对应元素类型中，
+ * 不再作为与元素并列的第二分类维度存在。
  * <p>
- * 注意：resist()/isImmune() 的判定并不使用本枚举 —— 上游抵抗体系是
- * 类匹配制 (c.isAssignableFrom(src.getClass()))，魔法伤害的来源可能是
- * 任意法杖/卷轴类，无法由枚举唯一确定。因此伤害流程中始终以实际来源类
- * (src.getClass()) 做抵抗判定，本枚举只负责分类（图标、魔法减伤）与
- * 供调用方显式声明伤害种类。
+ * 图标编号与 FloatingText 中的图标顺序对应（直接使用数字避免加载纹理资源）。
+ * resist()/isImmune() 仍按实际来源类判定，本枚举负责伤害分类、护甲/防御规则、
+ * 元素攻防属性映射与图标语义。
  */
 public enum DamageType {
-    // 数值对应 FloatingText 中的图标编号。不使用其静态常量，避免加载枚举时初始化纹理资源。
-    PHYSICAL(0),           // 普通物理（受护甲减免）
-    PHYSICAL_NO_BLOCK(1, true),  // 无视护甲的物理伤害（狙击手远程、武僧、特定环境伤害等）
-    MAGICAL(2),           // 魔法伤害（受反魔场/奥术护甲减免）
-    PICK(3),               // 镐子
-    HUNGER(5),               // 饥饿
-    BURNING(6),             // 燃烧
-    FROST(8),                 // 冰霜
-    WATER(9),                 // 蒸汽/热水
-    SHOCKING(7),           // 电击
-    BLEEDING(10),           // 流血
-    TOXIC(11),                 // 毒气
-    CORROSION(12),         // 腐蚀
-    POISON(13),               // 毒素
-    OOZE(14),                   // 黏液
-    DEFERRED(15),           // 粘稠护甲延迟伤害
-    CORRUPTION(16),       // 腐败
-    AMULET(17),               // 飞升挑战
-    // 以下为模组新增类型
-    MAGICAL_DISPELLING(2),// 驱散药水反转的魔法伤害
-    BURST_BURNING(6),       // 烈焰药水反伤
-    SHIVA_BANGLE(0),       // 湿婆手镯（如有独立伤害）
-    COMBAT_MODIFIER(0),    // 战斗修饰器特殊伤害
-    OTHER(0);              // 兜底类型
 
-    /** 该伤害类型对应的默认漂浮伤害图标 */
+    // ===== 平等的核心伤害类型 =====
+    PHYSICAL(0, false, null, null),                       // 物理伤害（受护甲减免）
+    MAGICAL(2, false, Attr.MAGIC_DAMAGE, Attr.MAGIC_DEFENSE), // 魔法/法术伤害
+    TRUE(1, true, null, null),                            // 真伤（无视护甲与元素防御）
+    FIRE(6, false, Attr.FIRE_DAMAGE, Attr.FIRE_DEFENSE),               // 火属性
+    ICE(8, false, Attr.ICE_DAMAGE, Attr.ICE_DEFENSE),                  // 冰属性
+    POISON(13, false, Attr.POISON_DAMAGE, Attr.POISON_DEFENSE),        // 毒属性
+    ACID(12, false, Attr.ACID_DAMAGE, Attr.ACID_DEFENSE),              // 酸属性
+    ELECTRIC(7, false, Attr.ELECTRIC_DAMAGE, Attr.ELECTRIC_DEFENSE),   // 电属性
+
+    // ===== 兼容旧系统的非元素功能/环境类型 =====
+    PHYSICAL_NO_BLOCK(1, true, null, null), // 无视护甲的物理伤害（狙击手远程、武僧、特定环境伤害等）
+    PICK(3, false, null, null),             // 镐子
+    HUNGER(5, false, null, null),           // 饥饿
+    WATER(9, false, null, null),            // 蒸汽/热水
+    BLEEDING(10, false, null, null),        // 流血
+    DEFERRED(15, false, null, null),        // 粘稠护甲延迟伤害
+    CORRUPTION(16, false, null, null),      // 腐败
+    AMULET(17, false, null, null),          // 飞升挑战
+    OTHER(0, false, null, null);            // 兜底类型
+
+    /** 该伤害类型对应的默认漂浮伤害图标编号 */
     public final int icon;
     private final boolean ignoresArmor;
+    private final Attr damageAttr;
+    private final Attr defenseAttr;
 
-    DamageType(int icon) {
-        this(icon, false);
-    }
-
-    DamageType(int icon, boolean ignoresArmor) {
+    DamageType(int icon, boolean ignoresArmor, Attr damageAttr, Attr defenseAttr) {
         this.icon = icon;
         this.ignoresArmor = ignoresArmor;
+        this.damageAttr = damageAttr;
+        this.defenseAttr = defenseAttr;
     }
 
     /** 是否为魔法伤害（受反魔场/奥术护甲/魔法免疫类逻辑影响） */
     public boolean isMagical() {
-        return this == MAGICAL || this == MAGICAL_DISPELLING;
+        return this == MAGICAL;
+    }
+
+    /** 是否无视护甲与元素防御，属于真伤类型。 */
+    public boolean isTrueDamage() {
+        return this == TRUE;
     }
 
     /** Whether this type bypasses the attack's physical defense roll. */
     public boolean ignoresArmor() {
         return ignoresArmor;
+    }
+
+    /** 该类型的伤害加成属性；没有对应属性时返回 null。 */
+    public Attr damageAttr() {
+        return damageAttr;
+    }
+
+    /** 该类型的元素防御属性；没有元素防御时返回 null。 */
+    public Attr defenseAttr() {
+        return defenseAttr;
+    }
+
+    /** 是否有独立的元素防御骰。 */
+    public boolean hasElementalDefense() {
+        return defenseAttr != null;
     }
 }

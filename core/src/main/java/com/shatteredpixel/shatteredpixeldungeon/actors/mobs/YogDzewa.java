@@ -22,8 +22,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.mobs;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageType;
-import com.shatteredpixel.shatteredpixeldungeon.actors.ElementType;
-
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
@@ -224,9 +222,9 @@ public class YogDzewa extends Mob {
 
 					if (hit( this, ch, true )) {
 						if (Dungeon.isChallenged(Challenges.STRONGER_BOSSES)) {
-							ch.damage(Random.NormalIntRange(30, 50), new Eye.DeathGaze(), DamageType.MAGICAL, ElementType.MAGIC);
+							ch.damage(Random.NormalIntRange(30, 50), new Eye.DeathGaze(), DamageType.MAGICAL);
 						} else {
-							ch.damage(Random.NormalIntRange(20, 30), new Eye.DeathGaze(), DamageType.MAGICAL, ElementType.MAGIC);
+							ch.damage(Random.NormalIntRange(20, 30), new Eye.DeathGaze(), DamageType.MAGICAL);
 						}
 						if (Dungeon.level.heroFOV[pos]) {
 							ch.sprite.flash();

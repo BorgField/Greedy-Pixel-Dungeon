@@ -22,8 +22,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.mobs;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageType;
-import com.shatteredpixel.shatteredpixeldungeon.actors.ElementType;
-
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
@@ -216,7 +214,7 @@ public class GnollGeomancer extends Mob {
 
 					dmg = Math.min(dmg, buff(RockArmor.class).shielding());
 
-					damage(dmg, p, DamageType.PICK, ElementType.NONE);
+					damage(dmg, p, DamageType.PICK);
 					sprite.bloodBurstA(Dungeon.hero.sprite.center(), dmg);
 					sprite.flash();
 
@@ -706,7 +704,7 @@ public class GnollGeomancer extends Mob {
 						}
 
 						if (ch != null && !(ch instanceof GnollGeomancer)){
-							ch.damage(Random.NormalIntRange(6, 12), new GnollGeomancer.Boulder(), DamageType.PHYSICAL_NO_BLOCK, ElementType.NONE);
+							ch.damage(Random.NormalIntRange(6, 12), new GnollGeomancer.Boulder(), DamageType.PHYSICAL_NO_BLOCK);
 
 							if (ch == Dungeon.hero){
 								Statistics.questScores[2] -= 100;
@@ -813,7 +811,7 @@ public class GnollGeomancer extends Mob {
 
 		@Override
 		public void affectChar(Char ch) {
-			ch.damage(Random.NormalIntRange(6, 12), this, DamageType.PHYSICAL_NO_BLOCK, ElementType.NONE);
+			ch.damage(Random.NormalIntRange(6, 12), this, DamageType.PHYSICAL_NO_BLOCK);
 			if (ch == Dungeon.hero){
 				Statistics.questScores[2] -= 100;
 			}

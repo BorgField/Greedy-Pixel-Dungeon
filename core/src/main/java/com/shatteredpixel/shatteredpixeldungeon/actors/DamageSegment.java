@@ -4,11 +4,10 @@ import com.watabou.utils.Random;
 
 /**
  * 一次攻击中的一个显式伤害段。
- * 物理属性由 DamageType 表达，元素属性由 ElementType 表达，二者互不覆盖。
+ * 每个伤害段只有单一 DamageType（物理、魔法、真伤或某个元素）。
  */
 public final class DamageSegment {
     public DamageType damageType;
-    public ElementType elementType;
     public float damage;
     public boolean canCritical;
     public float criticalChance;
@@ -17,9 +16,8 @@ public final class DamageSegment {
     public int defenseRoll;
     public int effectiveDamage;
 
-    public DamageSegment(DamageType damageType, ElementType elementType, float damage) {
+    public DamageSegment(DamageType damageType, float damage) {
         this.damageType = damageType == null ? DamageType.PHYSICAL : damageType;
-        this.elementType = elementType == null ? ElementType.NONE : elementType;
         this.damage = damage;
         this.criticalMultiplier = 1.5f;
     }

@@ -22,9 +22,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.mobs;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageType;
-import com.shatteredpixel.shatteredpixeldungeon.actors.ElementType;
-
-
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
@@ -703,12 +700,12 @@ public class DwarfKing extends Mob {
 					}
 				} else {
 					Char ch = Actor.findChar(pos);
-					ch.damage(Random.NormalIntRange(20, 40), this, DamageType.MAGICAL, ElementType.MAGIC);
+					ch.damage(Random.NormalIntRange(20, 40), this, DamageType.MAGICAL);
 					if (((DwarfKing)target).phase == 2){
 						if (Dungeon.isChallenged(Challenges.STRONGER_BOSSES)){
-							target.damage(target.HT/18, new KingDamager(), DamageType.PHYSICAL_NO_BLOCK, ElementType.NONE);
+							target.damage(target.HT/18, new KingDamager(), DamageType.PHYSICAL_NO_BLOCK);
 						} else {
-							target.damage(target.HT/12, new KingDamager(), DamageType.PHYSICAL_NO_BLOCK, ElementType.NONE);
+							target.damage(target.HT/12, new KingDamager(), DamageType.PHYSICAL_NO_BLOCK);
 						}
 					}
 					if (!ch.isAlive() && ch == Dungeon.hero) {
@@ -786,7 +783,7 @@ public class DwarfKing extends Mob {
 			for (Mob m : Dungeon.level.mobs){
 				if (m instanceof DwarfKing){
 					int damage = m.HT / (Dungeon.isChallenged(Challenges.STRONGER_BOSSES) ? 18 : 12);
-					m.damage(damage, this, DamageType.PHYSICAL_NO_BLOCK, ElementType.NONE);
+					m.damage(damage, this, DamageType.PHYSICAL_NO_BLOCK);
 				}
 			}
 		}

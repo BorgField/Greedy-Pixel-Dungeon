@@ -22,8 +22,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.mobs;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageType;
-import com.shatteredpixel.shatteredpixeldungeon.actors.ElementType;
-
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
@@ -192,8 +190,8 @@ public abstract class Elemental extends Mob {
 	@Override
 	public boolean add( Buff buff ) {
 		if (harmfulBuffs.contains( buff.getClass() )) {
-			damage( Random.NormalIntRange( HT/2, HT * 3/5 ), buff, DamageType.MAGICAL,
-					buff instanceof Burning ? ElementType.FIRE : ElementType.ICE );
+			damage( Random.NormalIntRange( HT/2, HT * 3/5 ), buff,
+					buff instanceof Burning ? DamageType.FIRE : DamageType.ICE );
 			return false;
 		} else {
 			return super.add( buff );
@@ -528,7 +526,7 @@ public abstract class Elemental extends Mob {
 			}
 			
 			for (Char ch : affected) {
-				ch.damage( Math.round( damage * 0.4f ), new Shocking(), DamageType.MAGICAL, ElementType.ELECTRIC );
+				ch.damage(Math.round( damage * 0.4f ), new Shocking(), DamageType.ELECTRIC);
 				if (ch == Dungeon.hero && !ch.isAlive()){
 					Dungeon.fail(this);
 					GLog.n( Messages.capitalize(Messages.get(Char.class, "kill", name())) );

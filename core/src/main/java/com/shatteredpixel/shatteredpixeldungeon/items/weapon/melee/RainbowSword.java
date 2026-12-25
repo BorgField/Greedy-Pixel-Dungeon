@@ -7,7 +7,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Attr;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageSegment;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageType;
-import com.shatteredpixel.shatteredpixeldungeon.actors.ElementType;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
@@ -156,36 +155,34 @@ public class RainbowSword extends MeleeWeapon {
         });
     }
 
-    /** 让 Char 的通用攻击管线使用武器提供的显式伤害段。 */
+    /** 让 Char 的通用攻击管线使用武器提供的显式伤害段。每一段都是单一 DamageType。 */
     @Override
     public boolean buildAttackDamageSegments(Char.DamageContext ctx) {
         ctx.segments.clear();
-        float damagePerSegment = ctx.baseDamage / 7f;
+        // 普通攻击：七种独立类型；彩虹射线：法术伤害 + 五种元素伤害
+        DamageType[] types = castingRainbowRay
+                ? new DamageType[]{DamageType.MAGICAL, DamageType.FIRE, DamageType.ICE,
+                        DamageType.POISON, DamageType.ACID, DamageType.ELECTRIC}
+                : new DamageType[]{DamageType.PHYSICAL, DamageType.FIRE, DamageType.ICE,
+                        DamageType.POISON, DamageType.ACID, DamageType.ELECTRIC, DamageType.MAGICAL};
+        float damagePerSegment = ctx.baseDamage / types.length;
         ctx.baseDamage = 0f;
-        DamageType type = damageType();
         boolean canCritical = !castingRainbowRay;
         float chance = canCritical ? Math.max(0f, Math.min(1f,
                 ctx.attacker.mods.resolveF(Attr.CRITICAL_CHANCE, 0f) + 0.5f)) : 0f;
         float multiplier = ctx.attacker.mods.resolveF(Attr.CRITICAL_MULTIPLIER, 1.5f);
-        addSegment(ctx, type, ElementType.NONE, damagePerSegment, canCritical, chance, multiplier);
-        addSegment(ctx, type, ElementType.FIRE, damagePerSegment, canCritical, chance, multiplier);
-        addSegment(ctx, type, ElementType.ICE, damagePerSegment, canCritical, chance, multiplier);
-        addSegment(ctx, type, ElementType.POISON, damagePerSegment, canCritical, chance, multiplier);
-        addSegment(ctx, type, ElementType.ACID, damagePerSegment, canCritical, chance, multiplier);
-        addSegment(ctx, type, ElementType.ELECTRIC, damagePerSegment, canCritical, chance, multiplier);
-        addSegment(ctx, type, ElementType.MAGIC, damagePerSegment, canCritical, chance, multiplier);
-        return true;
-    }
-
-    private void addSegment(Char.DamageContext ctx, DamageType type, ElementType element,
-                            float damage, boolean canCritical, float chance, float multiplier) {
-        if (element.isElemental()) {
-            damage += ctx.attacker.mods.resolveF(element.damageAttr, 0f);
+        for (DamageType type : types) {
+            float damage = damagePerSegment;
+            Attr damageAttr = type.damageAttr();
+            if (damageAttr != null) {
+                damage += ctx.attacker.mods.resolveF(damageAttr, 0f);
+            }
+            DamageSegment segment = new DamageSegment(type, damage)
+                    .critical(canCritical, chance, multiplier);
+            ctx.segments.add(segment);
+            ctx.baseDamage += segment.damage;
         }
-        DamageSegment segment = new DamageSegment(type, element, damage)
-                .critical(canCritical, chance, multiplier);
-        ctx.segments.add(segment);
-        ctx.baseDamage += segment.damage;
+        return true;
     }
 
     @Override

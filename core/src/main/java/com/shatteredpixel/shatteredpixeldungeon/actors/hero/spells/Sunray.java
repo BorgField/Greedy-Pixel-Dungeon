@@ -26,7 +26,6 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageType;
-import com.shatteredpixel.shatteredpixeldungeon.actors.ElementType;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
@@ -100,15 +99,15 @@ public class Sunray extends TargetedClericSpell {
 
 			if (Char.hasProp(ch, Char.Property.UNDEAD) || Char.hasProp(ch, Char.Property.DEMONIC)){
 				if (hero.pointsInTalent(Talent.SUNRAY) == 2) {
-					ch.damage(12, Sunray.this, DamageType.MAGICAL, ElementType.MAGIC);
+					ch.damage(12, Sunray.this, DamageType.MAGICAL);
 				} else {
-					ch.damage(8, Sunray.this, DamageType.MAGICAL, ElementType.MAGIC);
+					ch.damage(8, Sunray.this, DamageType.MAGICAL);
 				}
 			} else {
 				if (hero.pointsInTalent(Talent.SUNRAY) == 2) {
-					ch.damage(Random.NormalIntRange(6, 12), Sunray.this, DamageType.MAGICAL, ElementType.MAGIC);
+					ch.damage(Random.NormalIntRange(6, 12), Sunray.this, DamageType.MAGICAL);
 				} else {
-					ch.damage(Random.NormalIntRange(4, 8), Sunray.this, DamageType.MAGICAL, ElementType.MAGIC);
+					ch.damage(Random.NormalIntRange(4, 8), Sunray.this, DamageType.MAGICAL);
 				}
 			}
 

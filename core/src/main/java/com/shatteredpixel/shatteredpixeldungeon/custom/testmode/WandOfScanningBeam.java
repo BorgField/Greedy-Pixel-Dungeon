@@ -3,7 +3,6 @@ package com.shatteredpixel.shatteredpixeldungeon.custom.testmode;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.DamageType;
-import com.shatteredpixel.shatteredpixeldungeon.actors.ElementType;
 import com.shatteredpixel.shatteredpixeldungeon.custom.utils.BallisticaReal;
 import com.shatteredpixel.shatteredpixeldungeon.custom.utils.GME;
 import com.shatteredpixel.shatteredpixeldungeon.custom.utils.timing.VirtualActor;
@@ -46,7 +45,7 @@ public class WandOfScanningBeam extends WandOfDisintegration implements Scanning
             return 0;
         }
         wandProc(ch, chargesPerCast());
-        ch.damage( damageRoll(buffedLvl()), this, DamageType.MAGICAL, ElementType.MAGIC );
+        ch.damage(damageRoll(buffedLvl()), this, DamageType.MAGICAL);
         ch.sprite.centerEmitter().burst( PurpleParticle.BURST, Random.IntRange( 1, 2 ) );
         ch.sprite.flash();
         return 1;
