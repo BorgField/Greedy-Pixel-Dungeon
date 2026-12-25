@@ -103,6 +103,8 @@ import com.shatteredpixel.shatteredpixeldungeon.custom.buffs.modifier.CombatModi
 import com.shatteredpixel.shatteredpixeldungeon.custom.buffs.modifier.DamageAdjust;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.ShadowParticle;
+import com.shatteredpixel.shatteredpixeldungeon.events.DamageResolvedEvent;
+import com.shatteredpixel.shatteredpixeldungeon.events.EventManager;
 import com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
@@ -185,13 +187,22 @@ public abstract class Char extends Actor {
 
 	private static final class TypedDamageCall {
 		final Char target;
+		final Char attacker;
 		final Object src;
 		final DamageType type;
+		final ElementType element;
+		final ArrayList<DamageSegment> segments;
+		final boolean attackModifiersApplied;
 
-		TypedDamageCall(Char target, Object src, DamageType type) {
+		TypedDamageCall(Char target, Char attacker, Object src, DamageType type, ElementType element,
+				ArrayList<DamageSegment> segments, boolean attackModifiersApplied) {
 			this.target = target;
+			this.attacker = attacker;
 			this.src = src;
 			this.type = type;
+			this.element = element;
+			this.segments = segments;
+			this.attackModifiersApplied = attackModifiersApplied;
 		}
 	}
 	
@@ -414,6 +425,7 @@ public abstract class Char extends Actor {
 						attackDamageType(enemy), 0));
 		if (typeSelection.blocked) return true;
 		ctx.damageType = typeSelection.type == null ? DamageType.PHYSICAL : typeSelection.type;
+		ctx.canCritical = attackCanCritical(enemy);
 
 		// 标记战斗状态
 		markCombat(this);
@@ -435,10 +447,12 @@ public abstract class Char extends Actor {
 
 		// ========== 阶段3-6: 伤害计算流水线 ==========
 		calculateBaseDamage(ctx);           // 基础伤害 + 防御骰
+		buildDamageSegments(ctx);           // 构造显式伤害段并加入元素固定伤害
 		applyAttackerModifiers(ctx);        // 攻击者增伤因子
 		if (ctx.attackBlocked) return true;
+		applyCritical(ctx);                 // 每个伤害段独立暴击，发生在防御前
 		applyDefenderModifiers(ctx);        // 防御者减伤因子
-		processDefenseAndArmor(ctx);        // 防御Proc + 护甲减免
+		processDefenseAndArmor(ctx);        // 分段防御 + 防御Proc + 护甲减免
 
 		if (ctx.defenseProcRejected) {
 			return true; // 防御Proc拒绝了攻击
@@ -454,6 +468,16 @@ public abstract class Char extends Actor {
 	 * Returns the type used by this character's direct attack. Monsters can
 	 * override this method. A wielded weapon type takes precedence for Heroes.
 	 */
+	/** 返回普通攻击携带的元素。旧攻击默认没有元素，迁移调用点时覆写此方法。 */
+	public ElementType attackElementType(Char defender) {
+		return ElementType.NONE;
+	}
+
+	/** 普通攻击默认可暴击。魔法或元素攻击可由来源明确覆写资格。 */
+	public boolean attackCanCritical(Char defender) {
+		return !attackDamageType(defender).isMagical();
+	}
+
 	public DamageType attackDamageType(Char defender) {
 		if (this instanceof Hero) {
 			com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon weapon =
@@ -627,7 +651,7 @@ public abstract class Char extends Actor {
 			int b = potion.getCount();
 			if(a > 0 && b > 0) {
 				Burning burn = new Burning();
-				this.damage((int) (this.HT * 0.10f * a), burn);}
+				this.damage((int) (this.HT * 0.10f * a), burn, DamageType.BURNING, ElementType.FIRE);}
 				potion.lossCount(1);
 			if(!this.isActive()){
 
@@ -713,18 +737,35 @@ public abstract class Char extends Actor {
 	 * 由调用方显式声明伤害类型，便于扩展新的伤害种类。
 	 */
 	public void damage( int dmg, Object src ) {
-		DamageType type = takeTypedDamageCall(this, src);
-		if (type == null) type = inferDamageType(src);
-		applyDamagePipeline(dmg, src, type);
+		TypedDamageCall call = takeTypedDamageCall(this, src);
+		DamageType type = call == null ? inferDamageType(src) : call.type;
+		ElementType element = call == null ? elementForType(type) : call.element;
+		applyDamagePipeline(dmg, src, type, element, call);
 	}
 
 	public void damage( int dmg, Object src, DamageType type ) {
 		if (type == null) type = inferDamageType(src);
+		damage(dmg, src, type, elementForType(type));
+	}
 
-		// Route through the existing virtual method so Hero/Mob/boss overrides
-		// keep their special handling. The stack supports nested and redirected hits.
+	/** 显式声明伤害分类和元素，仍经过 Hero/Mob/Boss 的旧受伤覆写。 */
+	public void damage(int dmg, Object src, DamageType type, ElementType element) {
+		deliverTypedDamage(dmg, src, type == null ? inferDamageType(src) : type,
+				element == null ? ElementType.NONE : element, null, false, null);
+	}
+
+	/** 通过不可变请求对象结算伤害，便于调用方记录与组合来源信息。 */
+	public void damage(int dmg, DamageRequest request) {
+		if (request == null) return;
+		deliverTypedDamage(dmg, request.source, request.type, request.element,
+				null, false, request.attacker);
+	}
+
+	private void deliverTypedDamage(int dmg, Object src, DamageType type, ElementType element,
+			ArrayList<DamageSegment> segments, boolean attackModifiersApplied, Char attacker) {
 		ArrayList<TypedDamageCall> calls = TYPED_DAMAGE_CALLS.get();
-		TypedDamageCall call = new TypedDamageCall(this, src, type);
+		TypedDamageCall call = new TypedDamageCall(this, attacker, src, type, element,
+				segments, attackModifiersApplied);
 		calls.add(call);
 		try {
 			damage(dmg, src);
@@ -734,29 +775,55 @@ public abstract class Char extends Actor {
 		}
 	}
 
-	private static DamageType takeTypedDamageCall(Char target, Object src) {
+	private static TypedDamageCall takeTypedDamageCall(Char target, Object src) {
 		ArrayList<TypedDamageCall> calls = TYPED_DAMAGE_CALLS.get();
 		for (int i = calls.size() - 1; i >= 0; i--) {
 			TypedDamageCall call = calls.get(i);
 			if (call.target == target && call.src == src) {
 				calls.remove(i);
 				if (calls.isEmpty()) TYPED_DAMAGE_CALLS.remove();
-				return call.type;
+				return call;
 			}
 		}
 		if (calls.isEmpty()) TYPED_DAMAGE_CALLS.remove();
 		return null;
 	}
 
-	private void applyDamagePipeline(int dmg, Object src, DamageType type) {
+	private static ElementType elementForType(DamageType type) {
+		switch (type) {
+			case BURNING: case BURST_BURNING: return ElementType.FIRE;
+			case FROST: return ElementType.ICE;
+			case SHOCKING: return ElementType.ELECTRIC;
+			case TOXIC: case POISON: return ElementType.POISON;
+			case CORROSION: case OOZE: return ElementType.ACID;
+			default: return ElementType.NONE;
+		}
+	}
+
+	private void applyDamagePipeline(int dmg, Object src, DamageType type,
+			ElementType element, TypedDamageCall call) {
 		if (!isAlive() || dmg < 0) return;
 
 		// 阶段 0: 特殊中断处理 (驱散、无敌)
 		if (handleDispellingMagic(src, dmg)) return;
 		if (isInvulnerable(src.getClass())) { sprite.showStatus(CharSprite.POSITIVE, Messages.get(this, "invulnerable")); return; }
 
-		// 阶段 1: 伤害分摊 (生命链接)
+		// 阶段 1: 伤害分摊 (生命链接)。分摊不重复结算元素防御与攻击倍率。
 		int rawDmg = distributeLifeLinkDamage(dmg, src, type);
+		boolean fromAttack = call != null && call.attackModifiersApplied;
+		if (!fromAttack && type != DamageType.DEFERRED) {
+			Char sourceChar = call != null && call.attacker != null ? call.attacker
+					: (src instanceof Char ? (Char) src : null);
+			float outgoing = sourceChar != null
+					? sourceChar.mods.resolveF(Attr.DAMAGE_MULTIPLIER, 1f) : 1f;
+			rawDmg = Math.max(0, Math.round(rawDmg * outgoing
+					* mods.resolveF(Attr.DAMAGE_TAKEN_MULTIPLIER, 1f)));
+			if (element.isElemental()) {
+				int defense = Math.max(0, Math.round(mods.resolveF(element.defenseAttr, 0f)));
+				rawDmg = Math.max(0, rawDmg - (defense == 0 ? 0
+						: Random.NormalIntRange(Math.round(defense * 0.2f), defense)));
+			}
+		}
 
 		DamageAdjust preResist = CombatModifier.INSTANCE.adjustDamage(
 				new DamageAdjust(DamageAdjust.Phase.PRE_RESIST, this,
@@ -780,7 +847,18 @@ public abstract class Char extends Actor {
 		damage = postResist.damage;
 
 		// 阶段 5: 二次减免层 (魔法减免、麻痹触发)
-		int roundedDmg = applySpecialDefense(Math.round(damage), type);
+		float magicalShare = type.isMagical() ? 1f : 0f;
+		if (call != null && call.segments != null) {
+			float total = 0f;
+			float magical = 0f;
+			for (DamageSegment segment : call.segments) {
+				float remaining = Math.max(0f, segment.damage - segment.defenseRoll);
+				total += remaining;
+				if (segment.damageType.isMagical()) magical += remaining;
+			}
+			magicalShare = total > 0f ? magical / total : 0f;
+		}
+		int roundedDmg = applySpecialDefense(Math.round(damage), magicalShare);
 		DamageAdjust preShield = CombatModifier.INSTANCE.adjustDamage(
 				new DamageAdjust(DamageAdjust.Phase.PRE_SHIELD, this,
 						src instanceof Char ? (Char) src : null, src, type, roundedDmg));
@@ -792,7 +870,7 @@ public abstract class Char extends Actor {
 		roundedDmg = CombatModifier.INSTANCE.damage(this, roundedDmg, src);
 
 		// 阶段 7: 最终结算 (护盾、附魔特效、死亡判定)
-		applyFinalDamageAndDeath(roundedDmg, src, type);
+		applyFinalDamageAndDeath(roundedDmg, src, type, element);
 	}
 
 	private DamageType inferDamageType(Object src) {
@@ -1234,6 +1312,10 @@ public abstract class Char extends Actor {
 		public final float damageBonus;
 		public final float accuracyMultiplier;
 		public DamageType damageType = DamageType.PHYSICAL;
+		public ElementType elementType = ElementType.NONE;
+		/** 普通攻击默认可暴击，其他入口应显式关闭或提供自己的伤害段。 */
+		public boolean canCritical = true;
+		public final ArrayList<DamageSegment> segments = new ArrayList<>(2);
 		public boolean attackBlocked;
 
 		// === 阶段1: 命中判定结果 ===
@@ -1335,6 +1417,7 @@ public abstract class Char extends Actor {
 	 * 阶段4: 应用攻击者侧的所有增伤/减伤因子
 	 */
 	private void applyAttackerModifiers(DamageContext ctx) {
+		float originalDamage = ctx.baseDamage;
 		float dmg = ctx.baseDamage;
 
 		// 光照易伤
@@ -1346,7 +1429,8 @@ public abstract class Char extends Actor {
 			}
 			if (ctx.attacker != Dungeon.hero
 					&& Dungeon.hero.subClass == HeroSubClass.PRIEST) {
-				ctx.defender.damage(5 + Dungeon.hero.lvl, GuidingLight.INSTANCE);
+				ctx.defender.damage(5 + Dungeon.hero.lvl, GuidingLight.INSTANCE,
+						DamageType.MAGICAL, ElementType.MAGIC);
 			}
 		}
 
@@ -1408,14 +1492,23 @@ public abstract class Char extends Actor {
 						ctx.attacker, ctx.damageType, dmg));
 		ctx.damageType = outgoing.type == null ? ctx.damageType : outgoing.type;
 		ctx.attackBlocked = outgoing.blocked;
+		float outgoingFactor = originalDamage == 0f ? 0f : outgoing.damage / originalDamage;
+		scaleDamageSegments(ctx, outgoingFactor);
 		ctx.baseDamage = outgoing.blocked ? 0 : outgoing.damage; // 保存阶段性结果
+	}
+
+	private void scaleDamageSegments(DamageContext ctx, float factor) {
+		for (DamageSegment segment : ctx.segments) segment.damage *= factor;
 	}
 
 	/**
 	 * 阶段5: 应用防御者侧的所有减伤因子
 	 */
 	private void applyDefenderModifiers(DamageContext ctx) {
+		float originalDamage = ctx.baseDamage;
 		float dmg = ctx.baseDamage;
+		dmg *= ctx.attacker.mods.resolveF( Attr.DAMAGE_MULTIPLIER, 1f );
+		dmg *= ctx.defender.mods.resolveF( Attr.DAMAGE_TAKEN_MULTIPLIER, 1f );
 
 		// 敌方坚韧
 		Endure.EndureTracker endure = ctx.defender.buff(Endure.EndureTracker.class);
@@ -1441,29 +1534,78 @@ public abstract class Char extends Actor {
 			dmg *= 0.2f;
 		}
 
+		float defenderFactor = originalDamage == 0f ? 0f : dmg / originalDamage;
+		scaleDamageSegments(ctx, defenderFactor);
 		ctx.baseDamage = dmg;
+	}
+
+	/** 生成显式伤害段。默认普通攻击只有一个物理段。 */
+	protected void buildDamageSegments(DamageContext ctx) {
+		if (ctx.attacker instanceof Hero) {
+			com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon weapon =
+					((Hero) ctx.attacker).belongings.attackingWeapon();
+			if (weapon instanceof MeleeWeapon
+					&& ((MeleeWeapon) weapon).buildAttackDamageSegments(ctx)) {
+				return;
+			}
+		}
+		ctx.segments.clear();
+		ElementType element = attackElementType(ctx.defender);
+		ctx.elementType = element;
+		float physicalDamage = ctx.baseDamage;
+		DamageSegment physical = new DamageSegment(ctx.damageType, ElementType.NONE, physicalDamage);
+		physical.critical(ctx.canCritical,
+				ctx.attacker.mods.resolveF(Attr.CRITICAL_CHANCE, 0f),
+				ctx.attacker.mods.resolveF(Attr.CRITICAL_MULTIPLIER, 1.5f));
+		ctx.segments.add(physical);
+		if (element.isElemental()) {
+			float elementalDamage = ctx.attacker.mods.resolveF(element.damageAttr, 0f);
+			if (elementalDamage > 0f) {
+				ctx.baseDamage = physicalDamage + elementalDamage;
+				DamageSegment elemental = new DamageSegment(ctx.damageType, element, elementalDamage);
+				elemental.critical(ctx.canCritical,
+						ctx.attacker.mods.resolveF(Attr.CRITICAL_CHANCE, 0f),
+						ctx.attacker.mods.resolveF(Attr.CRITICAL_MULTIPLIER, 1.5f));
+				ctx.segments.add(elemental);
+			}
+		}
+	}
+
+	/** 每个伤害段独立判定暴击，暴击倍率在防御前生效。 */
+	protected void applyCritical(DamageContext ctx) {
+		for (DamageSegment segment : ctx.segments) segment.rollCritical(ctx.attacker);
 	}
 
 	/**
 	 * 阶段6: 防御Proc、护甲减免、脆弱等
 	 */
 	private void processDefenseAndArmor(DamageContext ctx) {
-		// 防御Proc（可能拒绝攻击）
-		int damageAfterProc = ctx.defender.defenseProc(
-			ctx.attacker, Math.round(ctx.baseDamage)
-		);
+		// 每个伤害段先独立经过对应防御，再合并。
+		for (DamageSegment segment : ctx.segments) {
+			float raw = Math.max(0f, segment.damage);
+			if (segment.elementType.isElemental()) {
+				int defense = Math.max(0, Math.round(
+						ctx.defender.mods.resolveF(segment.elementType.defenseAttr, 0f)));
+				int lower = Math.round(defense * 0.2f);
+				segment.defenseRoll = defense == 0 ? 0 : Random.NormalIntRange(lower, defense);
+				segment.effectiveDamage = Math.round(DamagePipeline.defend(raw, segment.defenseRoll));
+			} else {
+				segment.defenseRoll = segment.damageType.ignoresArmor()
+						|| segment.damageType.isMagical() ? 0 : ctx.defenseRoll;
+				segment.effectiveDamage = Math.round(DamagePipeline.defend(raw, segment.defenseRoll));
+			}
+		}
+		int segmentedDamage = DamagePipeline.roundTotal(ctx.segments);
 
+		// 旧 Proc 的整数契约是兼容边界，仅在合并后取整一次。
+		int damageAfterProc = ctx.defender.defenseProc(ctx.attacker, segmentedDamage);
 		if (damageAfterProc < 0) {
 			ctx.defenseProcRejected = true;
 			ctx.effectiveDamage = damageAfterProc;
 			return;
 		}
-
 		ctx.defenseProcRejected = false;
-
-		// 护甲减免
-		int effectiveDamage = Math.max(damageAfterProc
-				- (ctx.damageType.ignoresArmor() ? 0 : ctx.defenseRoll), 0);
+		int effectiveDamage = damageAfterProc;
 
 		// 粘稠护甲延迟伤害
 		if (ctx.defender.buff(Viscosity.ViscosityTracker.class) != null) {
@@ -1499,7 +1641,8 @@ public abstract class Char extends Actor {
 		if (!ctx.defender.isAlive()) return;
 
 		// 施加基础伤害
-		ctx.defender.damage(ctx.effectiveDamage, ctx.attacker, ctx.damageType);
+		ctx.defender.deliverTypedDamage(ctx.effectiveDamage, ctx.attacker, ctx.damageType,
+				ElementType.NONE, ctx.segments, true, ctx.attacker);
 
 		// 火焰/冰霜附魔
 		if (ctx.attacker.buff(FireImbue.class) != null)
@@ -1726,11 +1869,12 @@ public abstract class Char extends Actor {
 		return damage;
 	}
 
-	private int applySpecialDefense(int dmg, DamageType type) {
-		// 魔法伤害特殊减免
-		if (type.isMagical()) {
-			dmg -= AntiMagic.drRoll(this, glyphLevel(AntiMagic.class));
-			if (buff(ArcaneArmor.class) != null) dmg -= Random.NormalIntRange(0, buff(ArcaneArmor.class).level());
+	private int applySpecialDefense(int dmg, float magicalShare) {
+		// 固定魔法减伤每次受击只骰一次，且最多扣除其中的法术份额。
+		if (magicalShare > 0f) {
+			int reduction = AntiMagic.drRoll(this, glyphLevel(AntiMagic.class));
+			if (buff(ArcaneArmor.class) != null) reduction += Random.NormalIntRange(0, buff(ArcaneArmor.class).level());
+			dmg -= Math.min(Math.round(dmg * magicalShare), reduction);
 			if (dmg < 0) dmg = 0;
 		}
 		// 麻痹处理
@@ -1738,7 +1882,9 @@ public abstract class Char extends Actor {
 		return dmg;
 	}
 
-	private void applyFinalDamageAndDeath(int dmg, Object src, DamageType type) {
+	private void applyFinalDamageAndDeath(int dmg, Object src, DamageType type, ElementType element) {
+		int incomingDamage = Math.max(0, dmg);
+		int hpBefore = HP;
 		// 护盾激活逻辑
 		BrokenSeal.WarriorShield shield = buff(BrokenSeal.WarriorShield.class);
 		if (!(src instanceof Hunger) && dmg > 0 && (HP <= HT / 2 || HP + shielding() - dmg <= HT / 2)
@@ -1780,6 +1926,8 @@ public abstract class Char extends Actor {
 		if (HP < 0) HP = 0;
 		if (!isAlive()) die(src);
 		else if (HP == 0 && buff(DeathMark.DeathMarkTracker.class) != null) DeathMark.processFearTheReaper(this);
+		EventManager.emit(new DamageResolvedEvent(new DamageResult(this, src, type, element,
+				incomingDamage, Math.max(0, hpBefore - Math.max(0, HP)), shielded, !isAlive())));
 	}
 
 	private void showDamageIcon(int totalDmg, Object src, DamageType type) {

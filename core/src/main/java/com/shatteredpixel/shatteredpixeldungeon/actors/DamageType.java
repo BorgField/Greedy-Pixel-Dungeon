@@ -1,7 +1,5 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors;
 
-import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
-
 /**
  * 显式的伤害类型枚举，用于替代基于 instanceof 的伤害判断。
  * <p>
@@ -15,29 +13,30 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
  * 供调用方显式声明伤害种类。
  */
 public enum DamageType {
-    PHYSICAL(FloatingText.PHYS_DMG),           // 普通物理（受护甲减免）
-    PHYSICAL_NO_BLOCK(FloatingText.PHYS_DMG_NO_BLOCK, true),  // 无视护甲的物理伤害（狙击手远程、武僧、特定环境伤害等）
-    MAGICAL(FloatingText.MAGIC_DMG),           // 魔法伤害（受反魔场/奥术护甲减免）
-    PICK(FloatingText.PICK_DMG),               // 镐子
-    HUNGER(FloatingText.HUNGER),               // 饥饿
-    BURNING(FloatingText.BURNING),             // 燃烧
-    FROST(FloatingText.FROST),                 // 冰霜
-    WATER(FloatingText.WATER),                 // 蒸汽/热水
-    SHOCKING(FloatingText.SHOCKING),           // 电击
-    BLEEDING(FloatingText.BLEEDING),           // 流血
-    TOXIC(FloatingText.TOXIC),                 // 毒气
-    CORROSION(FloatingText.CORROSION),         // 腐蚀
-    POISON(FloatingText.POISON),               // 毒素
-    OOZE(FloatingText.OOZE),                   // 黏液
-    DEFERRED(FloatingText.DEFERRED),           // 粘稠护甲延迟伤害
-    CORRUPTION(FloatingText.CORRUPTION),       // 腐败
-    AMULET(FloatingText.AMULET),               // 飞升挑战
+    // 数值对应 FloatingText 中的图标编号。不使用其静态常量，避免加载枚举时初始化纹理资源。
+    PHYSICAL(0),           // 普通物理（受护甲减免）
+    PHYSICAL_NO_BLOCK(1, true),  // 无视护甲的物理伤害（狙击手远程、武僧、特定环境伤害等）
+    MAGICAL(2),           // 魔法伤害（受反魔场/奥术护甲减免）
+    PICK(3),               // 镐子
+    HUNGER(5),               // 饥饿
+    BURNING(6),             // 燃烧
+    FROST(8),                 // 冰霜
+    WATER(9),                 // 蒸汽/热水
+    SHOCKING(7),           // 电击
+    BLEEDING(10),           // 流血
+    TOXIC(11),                 // 毒气
+    CORROSION(12),         // 腐蚀
+    POISON(13),               // 毒素
+    OOZE(14),                   // 黏液
+    DEFERRED(15),           // 粘稠护甲延迟伤害
+    CORRUPTION(16),       // 腐败
+    AMULET(17),               // 飞升挑战
     // 以下为模组新增类型
-    MAGICAL_DISPELLING(FloatingText.MAGIC_DMG),// 驱散药水反转的魔法伤害
-    BURST_BURNING(FloatingText.BURNING),       // 烈焰药水反伤
-    SHIVA_BANGLE(FloatingText.PHYS_DMG),       // 湿婆手镯（如有独立伤害）
-    COMBAT_MODIFIER(FloatingText.PHYS_DMG),    // 战斗修饰器特殊伤害
-    OTHER(FloatingText.PHYS_DMG);              // 兜底类型
+    MAGICAL_DISPELLING(2),// 驱散药水反转的魔法伤害
+    BURST_BURNING(6),       // 烈焰药水反伤
+    SHIVA_BANGLE(0),       // 湿婆手镯（如有独立伤害）
+    COMBAT_MODIFIER(0),    // 战斗修饰器特殊伤害
+    OTHER(0);              // 兜底类型
 
     /** 该伤害类型对应的默认漂浮伤害图标 */
     public final int icon;

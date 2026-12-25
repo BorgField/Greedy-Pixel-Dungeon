@@ -38,7 +38,27 @@ public enum Attr {
 	DMG  ( 0f,   0f ),
 	DR   ( 0f,   0f ),
 	SPEED( 0.1f, 1f ),
-	EXP  ( 0f,   1f );
+	EXP  ( 0f,   1f ),
+
+	// 元素伤害与元素防御。元素伤害是固定值加算，元素防御参与对应元素段的防御骰。
+	FIRE_DAMAGE    ( 0f, 0f ),
+	FIRE_DEFENSE   ( 0f, 0f ),
+	ICE_DAMAGE     ( 0f, 0f ),
+	ICE_DEFENSE    ( 0f, 0f ),
+	POISON_DAMAGE  ( 0f, 0f ),
+	POISON_DEFENSE ( 0f, 0f ),
+	ACID_DAMAGE    ( 0f, 0f ),
+	ACID_DEFENSE   ( 0f, 0f ),
+	ELECTRIC_DAMAGE  ( 0f, 0f ),
+	ELECTRIC_DEFENSE ( 0f, 0f ),
+	MAGIC_DAMAGE   ( 0f, 0f ),
+	MAGIC_DEFENSE  ( 0f, 0f ),
+
+	// 伤害与暴击相关的全局倍率属性。
+	DAMAGE_MULTIPLIER       ( 0f, 1f ),
+	DAMAGE_TAKEN_MULTIPLIER ( 0f, 1f ),
+	CRITICAL_CHANCE         ( 0f, 0f ),
+	CRITICAL_MULTIPLIER     ( 0f, 1.5f );
 
 	private final float min;
 	private final float neutral;

@@ -266,6 +266,13 @@ public class MeleeWeapon extends Weapon {
 		//do nothing by default
 	}
 
+	/**
+	 * 可选的武器侧显式伤害段构造钩子。返回 true 表示武器已经写入完整伤害段。
+	 */
+	public boolean buildAttackDamageSegments(Char.DamageContext ctx) {
+		return false;
+	}
+
 	protected void beforeAbilityUsed(Hero hero, Char target){
 		hero.belongings.abilityWeapon = this;
 		Charger charger = Buff.affect(hero, Charger.class);
