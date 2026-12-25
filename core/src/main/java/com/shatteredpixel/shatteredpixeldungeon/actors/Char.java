@@ -442,6 +442,7 @@ public abstract class Char extends Actor {
 		calculateHit(ctx);
 		if (!ctx.isHit) {
 			showMissFeedback(ctx);
+			DamageLog.logMiss(this, enemy);
 			return false;
 		}
 
@@ -1641,8 +1642,10 @@ public abstract class Char extends Actor {
 		if (!ctx.defender.isAlive()) return;
 
 		// 施加基础伤害
+		int hpBefore = Math.max(0, ctx.defender.HP);
 		ctx.defender.deliverTypedDamage(ctx.effectiveDamage, ctx.attacker, ctx.damageType,
 				ElementType.NONE, ctx.segments, true, ctx.attacker);
+		DamageLog.logAttack(ctx.attacker, ctx.defender, ctx.segments, ctx.effectiveDamage, hpBefore);
 
 		// 火焰/冰霜附魔
 		if (ctx.attacker.buff(FireImbue.class) != null)
